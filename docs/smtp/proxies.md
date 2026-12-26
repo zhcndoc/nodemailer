@@ -1,6 +1,6 @@
 ---
 title: 代理支持
-sidebar_position: 25
+sidebar_position: 5
 description: 在 Nodemailer SMTP 传输中使用 HTTP、SOCKS 或自定义代理处理程序。
 ---
 
@@ -8,12 +8,15 @@ Nodemailer 可以通过**出站代理服务器**路由 [SMTP](./index.md) 连接
 
 Nodemailer 内置支持 **HTTP CONNECT** 代理。对于 **SOCKS4/4a/5** 代理或其他协议，有两个选择：
 
-1. 安装 [`socks`](https://www.npmjs.com/package/socks) 包，Nodemailer 会自动使用它。
+1. 安装 [`socks`](https://www.npmjs.com/package/socks) 软件包，并通过 `transporter.set("proxy_socks_module", socks)` 在传输器上注册。
 2. 编写自定义代理处理函数以满足特殊需求。
 
 ## 快速开始
 
 使用代理时，在创建传输器时将 `proxy` 选项设置为 URL 字符串。Nodemailer 解析该 URL 并自动确定如何建立隧道。
+
+<Tabs groupId="module-system">
+<TabItem value="cjs" label="CommonJS">
 
 ```javascript
 const nodemailer = require("nodemailer");
@@ -25,6 +28,23 @@ const transporter = nodemailer.createTransport({
   proxy: "http://proxy.example.test:3128", // HTTP 代理 URL
 });
 ```
+
+</TabItem>
+<TabItem value="esm" label="ESM">
+
+```javascript
+import nodemailer from "nodemailer";
+
+const transporter = nodemailer.createTransport({
+  host: "smtp.example.com",
+  port: 465,
+  secure: true,
+  proxy: "http://proxy.example.test:3128", // HTTP proxy URL
+});
+```
+
+</TabItem>
+</Tabs>
 
 ## HTTP CONNECT 代理
 
@@ -51,6 +71,9 @@ npm install socks --save
 
 然后配置传输器并注册 SOCKS 模块：
 
+<Tabs groupId="module-system">
+<TabItem value="cjs" label="CommonJS">
+
 ```javascript
 const transporter = nodemailer.createTransport({
   host: "smtp.example.com",
@@ -63,12 +86,32 @@ const transporter = nodemailer.createTransport({
 transporter.set("proxy_socks_module", require("socks"));
 ```
 
+</TabItem>
+<TabItem value="esm" label="ESM">
+
+```javascript
+import * as socks from "socks";
+
+const transporter = nodemailer.createTransport({
+  host: "smtp.example.com",
+  port: 465,
+  secure: true,
+  proxy: "socks5://127.0.0.1:1080",
+});
+
+// Register the socks module so Nodemailer can use it
+transporter.set("proxy_socks_module", socks);
+```
+
+</TabItem>
+</Tabs>
+
 ### 支持的 URL 协议
 
 根据代理类型使用以下 URL 方案之一：
 
 | 协议       | 代理类型 | 描述                                             |
-| ---------- | -------- | ------------------------------------------------ |
+| ---------- | ---------- | ------------------------------------------------ |
 | `socks4:`  | SOCKS4   | 基础 SOCKS4 协议                                 |
 | `socks4a:` | SOCKS4a  | 支持远程 DNS 解析的 SOCKS4                        |
 | `socks5:`  | SOCKS5   | 支持认证和 IPv6 的 SOCKS5                         |
@@ -89,14 +132,19 @@ ssh -N -D 0.0.0.0:1080 user@remote.host
 然后配置 Nodemailer 使用此代理：
 
 ```javascript
-proxy: "socks5://localhost:1080"
+proxy: "socks5://127.0.0.1:1080"
 ```
+
+> 建议使用 IP 地址作为代理地址。非 IP 的代理主机名由 `dns.resolve()` 解析，它直接查询 DNS 服务器，不读取 `/etc/hosts`，因此 `localhost` 等名称可能无法解析。
 
 ## 自定义代理处理程序
 
 如果需要特殊认证、自定义协议或其他自定义代理逻辑，可以编写自己的处理函数，从而完全控制套接字连接的建立过程。
 
 注册自定义处理程序时，使用 `transporter.set()`，键名格式为 `proxy_handler_<protocol>`，其中 `<protocol>` 对应 `proxy` 选项中 URL 的协议。
+
+<Tabs groupId="module-system">
+<TabItem value="cjs" label="CommonJS">
 
 ```javascript
 const transporter = nodemailer.createTransport({
@@ -121,6 +169,35 @@ transporter.set("proxy_handler_myproxy", (proxy, options, done) => {
 });
 ```
 
+</TabItem>
+<TabItem value="esm" label="ESM">
+
+```javascript
+import net from "net";
+
+const transporter = nodemailer.createTransport({
+  host: "smtp.example.com",
+  port: 465,
+  secure: true,
+  proxy: "myproxy://127.0.0.1:9999",
+});
+
+// Register a handler for the "myproxy:" URL scheme
+transporter.set("proxy_handler_myproxy", (proxy, options, done) => {
+  console.log("Connecting to proxy at %s:%s", proxy.hostname, proxy.port);
+
+  const socket = net.connect(proxy.port, proxy.hostname, () => {
+    // Perform any custom handshake with your proxy here...
+
+    // Return the established socket to Nodemailer
+    done(null, { connection: socket });
+  });
+});
+```
+
+</TabItem>
+</Tabs>
+
 处理函数接收三个参数：
 - `proxy` - 解析后的 URL 对象，包含代理地址详情
 - `options` - 连接选项，包括目标的 `host` 和 `port`
@@ -128,7 +205,10 @@ transporter.set("proxy_handler_myproxy", (proxy, options, done) => {
 
 ### 预加密连接
 
-如果您的代理连接**已加密**（例如，使用了 `tls.connect()` 而非 `net.connect()`），则必须在结果对象中设置 `secured: true`。这样 Nodemailer 知道连接已经是安全的，不会尝试执行 STARTTLS 升级。
+如果代理连接**已经加密**，例如调用 `tls.connect()` 而非 `net.connect()`，必须在返回对象中设置 `secured: true`。它告诉 Nodemailer 套接字已经由 TLS 加密，避免再包装一次。通常设置 `secure: true` 后会隐式进行该步骤。传输选项中仍需同时设置 `secure: true`。
+
+<Tabs groupId="module-system">
+<TabItem value="cjs" label="CommonJS">
 
 ```javascript
 const tls = require("tls");
@@ -140,3 +220,28 @@ transporter.set("proxy_handler_myproxys", (proxy, options, done) => {
   });
 });
 ```
+
+</TabItem>
+<TabItem value="esm" label="ESM">
+
+```javascript
+import tls from "tls";
+
+transporter.set("proxy_handler_myproxys", (proxy, options, done) => {
+  const socket = tls.connect(proxy.port, proxy.hostname, () => {
+    // The secured flag indicates the connection is already TLS-encrypted
+    done(null, { connection: socket, secured: true });
+  });
+});
+```
+
+</TabItem>
+</Tabs>
+
+## 另请参阅
+
+- [SMTP 传输](/smtp/)列出了底层代理所用的传输选项。
+- [SMTP Connection](/extras/smtp-connection) 可将套接字直接提供给底层客户端。
+- [池化连接](/smtp/pooled)介绍了连接池和代理如何配合。
+- [错误参考](/errors)列出了代理连接被拒时产生的错误。
+- [创建插件](/plugins/create)介绍了 `getSocket` 钩子的使用场景。

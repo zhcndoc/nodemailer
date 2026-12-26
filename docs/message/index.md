@@ -1,6 +1,6 @@
 ---
 title: 消息配置
-sidebar_position: 3
+sidebar_position: 2
 description: 配置电子邮件消息字段，包括发件人、收件人、主题、文本、HTML 和附件。
 ---
 
@@ -44,6 +44,7 @@ const message = {
 - **inReplyTo** - 此邮件所回复邮件的 Message-ID，帮助邮件客户端建立会话线程。
 - **references** - 此邮件引用的 Message-ID 列表。可为字符串数组或空格分隔的字符串。用于将相关邮件线程组织在一起。
 - **envelope** - 自定义 SMTP 信封，若自动生成的信封不满足需求。详见[SMTP 信封](/smtp/envelope)。
+- **dsn** 用于请求当前邮件的[投递状态通知](/message/dsn)（RFC 3461）。邮件投递成功、延迟或退回时可以收到通知。
 - **requireTLSExtensionEnabled** - 设置为 `true` 时，SMTP 的 `REQUIRETLS` 扩展（RFC 8689）会生效。确保整个传输链路都使用 TLS 加密，而不仅是第一跳。连接必须已经使用 TLS，且服务器需支持 REQUIRETLS。也可以在 [envelope](/smtp/envelope) 对象内设置。
 
 ##### 内容选项
@@ -53,28 +54,34 @@ const message = {
 - **attachDataUrls** - 设置为 `true` 时，Nodemailer 会自动将 HTML 内容中的 `data:` URI 图片转为嵌入附件。当 HTML 含有内联编码的 data URI 图片时很有用。
 - **watchHtml** - Apple Watch 专用的 HTML 内容版本。现代 Apple Watch 已可良好渲染标准的 `text/html`，因此此字段较少使用。
 - **amp** - AMP4EMAIL 专用的 HTML 邮件版本。用法与 `text` 和 `html` 类似。见下方的[AMP 示例](#amp-example)或阅读[本博客文章](https://blog.nodemailer.com/2019/12/30/testing-amp4email-with-nodemailer/)了解 AMP 邮件的发送和渲染。
-- **icalEvent** - 作为替代内容类型包含的 iCalendar 事件。用于发送日历邀请。详见[日历事件](/message/calendar-events)。
+- **icalEvent** 用于附加 iCalendar 事件。事件既作为 `text/calendar` 替代内容，也作为 `application/ics` 附件添加，附件默认命名为 `invite.ics`。可用于发送日历邀请，详见[日历事件](/message/calendar-events)。
 - **alternatives** - 备选内容表示的数组（除了文本和 HTML 部分）。详见[使用替代内容](/message/alternatives)。
-- **encoding** - 设置文本和 HTML 部分的 `Content-Transfer-Encoding` 头。指定时，直接使用该转码方式（例如 `'base64'`、`'quoted-printable'`、`'7bit'`、`'8bit'`）。此项不同于 `textEncoding`，后者控制文本内容如何自动编码。
+- **encoding** 设置各文本部分（`text`、`html`、`watchHtml`、`amp`）的 `Content-Transfer-Encoding` 邮件头。只有 `'base64'` 和 `'quoted-printable'` 会直接应用，其他值都会被忽略，Nodemailer 会自动检测。对于每行较短的纯 ASCII 内容，使用 `7bit`，其他内容使用 quoted-printable 或 base64。`textEncoding` 控制自动检测优先选择的编码。
 - **raw** - 发送预先构造好的完整 MIME 消息，而非自动生成。适用于已有完整邮件消息时。详见[自定义源](/message/custom-source)。
-- **textEncoding** - 强制文本内容采用特定的内容传输编码。有效值为 `'quoted-printable'` 或 `'base64'`。默认情况下，Nodemailer 会自动选取最佳方案：大部分为 ASCII 时用 `quoted-printable`，否则用 `base64`。
+- **textEncoding** 为实际需要编码的文本指定优先使用的传输编码。有效值为 `'quoted-printable'` 或 `'base64'`。不含过长行的纯 7 位 ASCII 内容仍以 `7bit` 原样发送。默认由 Nodemailer 自动选择。主要由 ASCII 字符组成的内容使用 `quoted-printable`，其他内容使用 `base64`。
 
-##### 头部选项
+<a id="头部选项"></a>
+
+##### 头部选项 {#header-options}
 
 这些选项让你定制邮件头：
 
-- **priority** - 设定邮件优先级。可用值为 `'high'`、`'normal'`（默认）或 `'low'`。会自动添加对应的 `X-Priority`、`X-MSMail-Priority` 和 `Importance` 头。
+- **priority** 设置邮件重要性。有效值为 `'high'`、`'normal'`（默认）或 `'low'`。设置为 `'high'` 或 `'low'` 时会添加相应的 `X-Priority`、`X-MSMail-Priority` 和 `Importance` 邮件头，设置为 `'normal'` 时不会添加优先级邮件头。
 - **headers** - 自定义邮件头字段。可为对象如 `{ "X-Key-Name": "key value" }`，或数组用于同一键的多值：`[{key: "X-Key-Name", value: "val1"}, {key: "X-Key-Name", value: "val2"}]`。详见[自定义头部](/message/custom-headers)。
 - **messageId** - 邮件的自定义 Message-ID。未指定则 Nodemailer 自动生成唯一标识。
 - **date** - 邮件 `Date` 头使用的日期。未指定则使用当前日期（UTC）。可以传入 Date 对象或日期字符串。
 - **list** - 设置 List-* 邮件头的辅助对象，通常用于邮件列表。详见[List 头部](/message/list-headers)。
+- **otp** 为 `OTP-Token` 邮件头设置一次性验证码，让邮件客户端与浏览器可以在对应站点提供自动填充。设置形式为 `{code: "123456", origin: "https://example.com"}`。验证码必须由可打印的 ASCII 字符组成，来源必须是 `https:` URL，或指向 `localhost` 或回环地址的 `http:` URL。如果提供完整 URL，则只取来源，例如 `https://Example.com/login` 会转换为 `https://example.com`。无效值会导致发送以 [`EOTP`](/errors#eotp) 失败。该邮件头默认纳入 DKIM 签名。大多数客户端尚不会读取此邮件头，请同时在邮件正文中保留验证码。该邮件头由 IETF 草案 [draft-goto-otp-token](https://datatracker.ietf.org/doc/draft-goto-otp-token/) 定义，格式仍可能变化。
 
-##### 安全选项
+<a id="安全选项"></a>
+
+##### 安全选项 {#security-options}
 
 这些选项帮助保护应用在处理不受信任邮件数据时的安全：
 
 - **disableFileAccess** - 设置为 `true` 时，禁止 Nodemailer 从文件系统读取文件。构造不可信 JSON 数据邮件时应启用，以防攻击者读取任意文件。若附件或消息节点尝试读取文件路径，发送操作会返回错误。注意：若传输配置中同样设置了此项，以传输级别设置为准。
-- **disableUrlAccess** - 设置为 `true` 时，禁止 Nodemailer 从 URL 获取内容。防止服务器端请求伪造（SSRF）攻击。注意：若传输配置中也设置了此项，以传输级别设置为准。
+- **disableUrlAccess** 设为 `true` 时，会阻止 Nodemailer 从 URL 获取内容。处理不可信邮件数据时，此选项有助于防止服务器端请求伪造（SSRF），因为默认设置允许获取内部地址及跟随重定向。请参阅[从不可信输入获取 URL](/message/attachments#fetching-urls-from-untrusted-input)。传输配置也设置此项时，以传输级设置为准。
+- **maxRecipients** 限制邮件信封中的收件人数量，`to`、`cc` 和 `bcc` 合并去重后计数。默认为 `100000`，设为 `0` 可取消限制。超出时会在发送任何内容之前返回 [`EMAXRECIPIENTS`](/errors#emaxrecipients) 错误。该选项防止异常膨胀或恶意构造的收件人列表，实际投递限制仍由服务器决定。RFC 5321 只要求服务器接受每封邮件最多 100 个收件人。在传输配置中设置可应用于所有邮件。
 
 ##### 高级选项
 
@@ -84,8 +91,9 @@ const message = {
 - **boundaryPrefix** - MIME 边界字符串的自定义前缀。默认 `'--_NmP'`。边界用于分隔多部分消息。
 - **baseBoundary** - 生成唯一 MIME 边界时使用的共享基础字符串。默认一个随机十六进制字符串。消息中所有边界都会从此派生。
 - **newline** - 控制生成邮件的换行符风格。设置为 `'windows'`（或 `'dos'`、`'win'`、`'\r\n'`）采用 Windows 风格 CRLF，或 `'unix'`（或 `'linux'`、`'\n'`）采用 Unix 风格 LF。
-- **xMailer** - 自定义 `X-Mailer` 头的值，通常用于标识发送邮件的软件。设置为 `false` 则不添加此头。
+- **xMailer** 为 X-Mailer 邮件头设置自定义值，其通常用于标识生成邮件的软件。只有设置了此选项，Nodemailer 才会添加 X-Mailer 邮件头。设为 `false` 可取消从传输 `defaults` 继承的值。
 - **dkim** - 每个邮件的 DKIM 签名配置，覆盖传输级别设置。详见[DKIM 签名](/dkim/)。
+- **signal** 是用于取消本次发送的 `AbortSignal`，例如 `AbortSignal.timeout(30_000)`。SMTP 和池化 SMTP 会移除尚在队列中的邮件，或关闭正在发送该邮件的连接，发送以 [`EABORT`](/errors#eabort) 失败。其他传输方式只会在收到邮件前响应信号。中止时服务器可能已经接收邮件。从 v10.5.0 开始支持，参见[取消发送](/guides/cancelling-a-send)。
 
 以下示例演示设置自定义头部和指定日期：
 
@@ -116,7 +124,9 @@ transporter.sendMail({ html: htmlStream }, function (err) {
 });
 ```
 
-##### AMP 示例
+<a id="amp-示例"></a>
+
+##### AMP 示例 {#amp-example}
 
 AMP4EMAIL 让你打造交互式、动态邮件。以下示例展示如何在标准文本和 HTML 版本旁添加 AMP 版本。支持 AMP 的邮件客户端会显示 AMP 内容，其他客户端会显示 HTML 或纯文本版本：
 
@@ -143,3 +153,11 @@ const message = {
     </html>`,
 };
 ```
+
+## 另请参阅
+
+- [地址](/message/addresses)列出了 `from`、`to`、`cc` 和 `bcc` 接受的全部格式。
+- [附件](/message/attachments)介绍了通过字符串、Buffer、流、路径或 URL 添加文件。
+- [自定义邮件头](/message/custom-headers)介绍了如何添加或覆盖邮件和附件中的邮件头。
+- [SMTP 信封](/smtp/envelope)介绍了如何发送到不同于可见邮件头的地址。
+- [邮件演示场](/message/playground)可在发送之前预览邮件对象的渲染结果。

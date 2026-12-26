@@ -1,5 +1,6 @@
 ---
 title: 许可证
+sidebar_position: 10
 description: Nodemailer 的 MIT 无署名许可证信息及捐赠选项。
 ---
 
@@ -20,3 +21,9 @@ Nodemailer 3 版本曾短暂采用 **欧洲联盟公共许可证 1.1 版 (EUPL)*
 - **比特币钱包地址：** `15Z8ADxhssKUiwP3jbbqJwA21744KMCfTM`
 - **PayPal：** [通过 PayPal 捐赠](https://www.paypal.me/nodemailer)
 - **GitHub 赞助者：** [成为赞助者](https://github.com/sponsors/andris9)
+
+## 另请参阅
+
+- [Nodemailer](/)介绍了安装、运行要求和如何发送第一封邮件。
+- [额外模块](/extras/)列出了配套软件包，其许可条款与 Nodemailer 本身有所不同。
+- [指南](/guides/)提供了 Gmail、测试和接收邮件的实用配置示例。

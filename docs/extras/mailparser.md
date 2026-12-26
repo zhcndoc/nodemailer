@@ -23,6 +23,9 @@ npm install mailparser
 
 ## `simpleParser()`
 
+<Tabs groupId="module-system">
+<TabItem value="cjs" label="CommonJS">
+
 ```javascript
 const { simpleParser } = require("mailparser");
 
@@ -41,6 +44,30 @@ simpleParser(source, options)
 const mail = await simpleParser(source, options);
 ```
 
+</TabItem>
+<TabItem value="esm" label="ESM">
+
+```javascript
+import { simpleParser } from "mailparser";
+
+// Callback style
+simpleParser(source, options, (err, mail) => {
+  if (err) throw err;
+  console.log(mail.subject);
+});
+
+// Promise style
+simpleParser(source, options)
+  .then((mail) => console.log(mail.subject))
+  .catch(console.error);
+
+// async/await
+const mail = await simpleParser(source, options);
+```
+
+</TabItem>
+</Tabs>
+
 ### 参数
 
 - **`source`** - 要解析的邮件消息。可以是包含原始 RFC 822 消息的 `Buffer`、`String` 或 **可读流**。例如，可以解析由 [Stream 传输](../transports/stream) 生成的消息。
@@ -51,7 +78,7 @@ const mail = await simpleParser(source, options);
 解析成功后返回的 `mail` 对象包含邮件的所有解析部分：
 
 | 属性           | 类型/说明                                                       |
-| -------------- | -------------------------------------------------------------- |
+| --------------- | ------------------------------------------------------------- |
 | `headers`      | 小写键的 `Map`，对应解析后的邮件头的值                          |
 | `headerLines`  | 原始邮件头行对象的 `Array`                                     |
 | `subject`      | `String` - 邮件主题（是对 `headers.get('subject')` 的简写）    |
@@ -64,6 +91,7 @@ const mail = await simpleParser(source, options);
 | `messageId`    | 唯一邮件标识符的 `String`                                      |
 | `inReplyTo`    | 当前邮件回复的邮件 ID 的 `String`                               |
 | `references`   | 线程中相关邮件 ID 的 `String` 或 `String[]`                    |
+| `otp` | `{ code, origin }`。当 `OTP-Token` 邮件头存在且有效时，其中的一次性验证码，参见[一次性验证码](#otp)。 |
 | `html`         | 包含嵌入图片转为 **data URI** 的 HTML 正文                     |
 | `text`         | 纯文本正文                                                    |
 | `textAsHtml`   | 将纯文本正文转换成基础 HTML                                    |
@@ -85,12 +113,12 @@ MailParser 不会对 HTML 内容进行消毒。如果你要将 `html` 属性显�
       "address": "jane@example.com"
     }
   ],
-  "html": "<span class=\"mp_address_name\">Jane Doe</span> &lt;<a href=\"mailto:jane@example.com\" class=\"mp_address_email\">jane@example.com</a>&gt;",
-  "text": "Jane Doe <jane@example.com>"
+  "html": "<span class=\"mp_address_group\"><span class=\"mp_address_name\">Jane Doe</span> &lt;<a href=\"mailto:jane@example.com\" class=\"mp_address_email\">jane@example.com</a>&gt;</span>",
+  "text": "\"Jane Doe\" <jane@example.com>"
 }
 ```
 
-- **`value`** - 由单个地址对象组成的数组，每个地址对象含有 `name` 和 `address` 属性。群组地址会使用 `group` 数组替代 `address`。
+- **`value`** 是各邮件地址对象组成的数组，每个对象包含 `name` 和 `address` 属性。群组地址使用 `group` 数组代替 `address`。如果某项[不是有效的地址](../message/addresses#addresses-that-are-not-valid)，`address` 为空，原始文本保存在 `name` 中。
 - **`text`** - 适合纯文本环境下的人类可读字符串。
 - **`html`** - 带 mailto 链接的 HTML 格式字符串，适合网页显示。
 
@@ -108,6 +136,24 @@ MailParser 不会对 HTML 内容进行消毒。如果你要将 `html` 属性显�
 - **`date`** - 解析为 JavaScript `Date` 对象。
 - **结构化邮件头** (`content-type`、`content-disposition`、`dkim-signature`) - 解析为 `{ value: String, params: Object }` 结构。
 
+#### 一次性验证码 {#otp}
+
+对于带 `OTP-Token` 邮件头的邮件，MailParser 会添加包含验证码和绑定来源的 `otp` 属性。该邮件头由 IETF 草案 [draft-goto-otp-token](https://datatracker.ietf.org/doc/draft-goto-otp-token/) 定义，可用 Nodemailer 的 [`otp`](/message/#header-options) 邮件选项设置：
+
+```javascript
+const mail = await simpleParser(source);
+// OTP-Token: "123456"; origin="https://example.com"
+console.log(mail.otp); // { code: '123456', origin: 'https://example.com' }
+```
+
+邮件包含且仅包含一个有效的 `OTP-Token` 邮件头时，才会设置 `otp`。该邮件头应为结构化字段字符串，`origin` 参数须包含规范化的 `https:` 来源，或使用回环主机的 `http:` 来源。MIME 部分或转发邮件内的 `OTP-Token` 邮件头会被忽略。原始值仍可通过 `headers.get('otp-token')` 读取。
+
+:::warning 安全提示
+`OTP-Token` 邮件头本身未经身份验证。在提供验证码前，请确认邮件带有来自该来源域名的有效 DKIM 签名。
+:::
+
+此邮件头由互联网草案定义，因此 `otp` 为实验功能，草案变化后可能在次版本中调整。自 MailParser v3.13.0 起提供。
+
 ---
 
 ### 附件对象（simpleParser）
@@ -115,7 +161,7 @@ MailParser 不会对 HTML 内容进行消毒。如果你要将 `html` 属性显�
 `attachments` 数组中每个附件对象具有以下属性。关于发送邮件时附件选项的比较，请参见 [Message - Attachments](../message/attachments)。
 
 | 属性                 | 说明                                                                  |
-| -------------------- | --------------------------------------------------------------------- |
+| -------------------- | -------------------------------------------------------------- |
 | `filename`           | 附件文件名（若未提供，则可能为 `undefined`）                         |
 | `contentType`        | MIME 类型（例如 `"application/pdf"`、`"image/png"`）                  |
 | `contentDisposition` | 通常为 `"attachment"` 或 `"inline"`                                  |
@@ -133,12 +179,28 @@ MailParser 不会对 HTML 内容进行消毒。如果你要将 `html` 属性显�
 
 如需处理大邮件且不希望全部加载到内存，可直接使用 `MailParser` 类：
 
+<Tabs groupId="module-system">
+<TabItem value="cjs" label="CommonJS">
+
 ```javascript
 const { MailParser } = require("mailparser");
 
 const parser = new MailParser(options);
 sourceStream.pipe(parser);
 ```
+
+</TabItem>
+<TabItem value="esm" label="ESM">
+
+```javascript
+import { MailParser } from "mailparser";
+
+const parser = new MailParser(options);
+sourceStream.pipe(parser);
+```
+
+</TabItem>
+</Tabs>
 
 `MailParser` 是一个 **对象模式** 的 `Transform` 流，通过 `'data'` 事件发出两种类型的对象：
 
@@ -152,6 +214,8 @@ sourceStream.pipe(parser);
 1. **`'headers'`** - 发出一个 `Map`，包含解析好的邮件头键值。邮件头完全解析后触发一次。
 2. **`'headerLines'`** - 发出一个包含原始邮件头数据的对象数组，每个对象含 `key` 和 `line` 属性。
 
+解析完邮件头后，还可通过 `parser.otp` 访问有效的 `OTP-Token` 邮件头，参见[一次性验证码](#otp)。
+
 ```javascript
 parser.on("headers", (headers) => {
   console.log("主题:", headers.get("subject"));
@@ -164,9 +228,9 @@ parser.on("headers", (headers) => {
 以下选项可传给 `simpleParser()` 和 `new MailParser()`：
 
 | 选项                 | 默认值       | 说明                                                               |
-| -------------------- | ------------ | ------------------------------------------------------------------ |
+| ---------------------- | ------------ | ---------------------------------------------------------------------- |
 | `skipHtmlToText`     | `false`      | 如果无纯文本内容，不从 HTML 生成纯文本                            |
-| `maxHtmlLengthToParse` | `Infinity`   | 解析用于文本转换的 HTML 最大字节数                                 |
+| `maxHtmlLengthToParse` | `Infinity` | 允许转换成文本的 HTML 最大长度，按解码后的正文字符数计算。超出后会触发 `'error'` 事件，使 `simpleParser` 拒绝，并从输出中移除 HTML 部分。 |
 | `formatDateString`   | `undefined`  | 自定义函数，将 `Date` 对象格式化为字符串                          |
 | `skipImageLinks`     | `false`      | 保留 `cid:` 图片 URL，避免转换为 data URI                         |
 | `skipTextToHtml`     | `false`      | 不从纯文本内容生成 `textAsHtml`                                   |
@@ -182,7 +246,10 @@ parser.on("headers", (headers) => {
 
 - **`content`** 是一个 **可读流**，不是 Buffer。必须消费该流以获取附件数据。
 - **处理完成后必须调用 `attachment.release()`**。解析在所有附件全部释放之前暂停，防止内存无限增长。
-- **`related`** 属性仅在解析完成后（`'end'` 事件时）可用，附件首次发出时不可用。
+- 只有在 `content` 流完全读取后才会填充 **`checksum`** 和 **`size`**，请在流的 `'end'` 事件之后读取。
+
+<Tabs groupId="module-system">
+<TabItem value="cjs" label="CommonJS">
 
 ```javascript
 const fs = require("fs");
@@ -207,15 +274,45 @@ parser.on("end", () => {
 });
 ```
 
+</TabItem>
+<TabItem value="esm" label="ESM">
+
+```javascript
+import fs from "fs";
+
+parser.on("data", (part) => {
+  if (part.type === "attachment") {
+    console.log("Saving attachment:", part.filename);
+
+    // Pipe the attachment stream to a file
+    const output = fs.createWriteStream(part.filename);
+    part.content.pipe(output);
+
+    // Release the attachment when the stream finishes
+    output.on("finish", () => {
+      part.release();
+    });
+  }
+});
+
+parser.on("end", () => {
+  console.log("Parsing complete");
+});
+```
+
+</TabItem>
+</Tabs>
+
 ---
 
 ## 字符集解码
 
-MailParser 使用 [iconv-lite](https://www.npmjs.com/package/iconv-lite) 将字符编码转换为 UTF-8。以下例外：
-
-**ISO-2022-JP** 和 **EUC-JP** 编码由 [encoding-japanese](https://www.npmjs.com/package/encoding-japanese) 处理，以保证更高精度。
+MailParser 使用 [iconv-lite](https://www.npmjs.com/package/iconv-lite) 将字符编码转换为 UTF-8。标为 `ISO-2022-JP`、`JIS*` 或 `EUCJP`（不带连字符）的字符集由 [encoding-japanese](https://www.npmjs.com/package/encoding-japanese) 处理，以提高准确性。带连字符的标准 `EUC-JP` 标签目前仍由 iconv-lite 处理。
 
 如果你希望使用 [`node-iconv`](https://www.npmjs.com/package/iconv)（例如支持更多编码），可以通过 `Iconv` 选项注入：
+
+<Tabs groupId="module-system">
+<TabItem value="cjs" label="CommonJS">
 
 ```javascript
 const { Iconv } = require("iconv");
@@ -227,8 +324,32 @@ simpleParser(rfc822Message, { Iconv })
   });
 ```
 
+</TabItem>
+<TabItem value="esm" label="ESM">
+
+```javascript
+import { Iconv } from "iconv";
+import { simpleParser } from "mailparser";
+
+simpleParser(rfc822Message, { Iconv })
+  .then((mail) => {
+    console.log(mail.subject);
+  });
+```
+
+</TabItem>
+</Tabs>
+
 ---
 
 ## 许可证
 
-MailParser 采用 **MIT 许可证** 或 **EUPL v1.1+**（欧盟公共许可证）双重许可。你可根据项目需要选择合适的许可证。
+MailParser 使用 **MIT 许可证**。
+
+## 另请参阅
+
+- [接收邮件](/guides/receiving-email)介绍了解析在完整入站流程中的位置。
+- [SMTP Server](/extras/smtp-server) 通常负责向 MailParser 提供邮件流。
+- [Mailcomposer](/extras/mailcomposer) 可执行反向操作，将结构化对象生成原始邮件。
+- [附件](/message/attachments)介绍了发送端对相同附件字段的定义。
+- [额外模块](/extras/)列出了其余配套软件包。

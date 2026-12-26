@@ -1,6 +1,6 @@
 ---
 title: 使用 Gmail
-sidebar_position: 8
+sidebar_position: 2
 description: 通过 Gmail 使用 OAuth2 或应用密码发送邮件，并附带重要注意事项。
 ---
 
@@ -15,7 +15,7 @@ Gmail 通常是用 Nodemailer 发送测试邮件最快捷的方式，但 _不_�
 ## 1. 选择认证方式
 
 | 方式                       | 适用场景                                                                                                         | 状态                           |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------ |
 | **OAuth 2.0**              | 推荐用于所有新集成。兼容个人 Gmail 账户**及**Google Workspace。                                                  | 支持                           |
 | **应用密码**               | 仅在账户启用**双重验证**时可用。相比 OAuth 2.0，适用于小型内部工具更简单。                                         | 支持                           |
 | “低安全应用”密码           | 一种已废弃的机制，支持基本认证登录。                                                                             | 自 2022 年 5 月 30 日起禁用    |
@@ -23,6 +23,9 @@ Gmail 通常是用 Nodemailer 发送测试邮件最快捷的方式，但 _不_�
 ### OAuth 2.0（推荐）
 
 OAuth 2.0 是最安全可靠的 Gmail 认证方式。无需存储密码，完成一次授权流程后存储 `refreshToken`，Nodemailer 会根据需要自动刷新访问令牌。
+
+<Tabs groupId="module-system">
+<TabItem value="cjs" label="CommonJS">
 
 ```js
 const nodemailer = require("nodemailer");
@@ -39,7 +42,28 @@ const transporter = nodemailer.createTransport({
 });
 ```
 
-`service: "gmail"` 选项是方便快捷的配置，会自动设置 Gmail 的 SMTP 服务器参数。详见 [知名服务](../smtp/well-known-services) 获取更多信息和完整支持列表。
+</TabItem>
+<TabItem value="esm" label="ESM">
+
+```js
+import nodemailer from "nodemailer";
+
+const transporter = nodemailer.createTransport({
+  service: "gmail", // Shortcut for Gmail's SMTP settings - see Well-Known Services
+  auth: {
+    type: "OAuth2",
+    user: "me@gmail.com",
+    clientId: process.env.GOOGLE_CLIENT_ID,
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+    refreshToken: process.env.GOOGLE_REFRESH_TOKEN,
+  },
+});
+```
+
+</TabItem>
+</Tabs>
+
+`service: "gmail"` 是一个快捷预设，可自动配置 Gmail 的 SMTP 服务器。有关更多详情和支持的完整服务商列表，参见[常用服务](/smtp/well-known-services)。
 
 :::info Google Workspace SMTP 中继
 如果你使用 **Google Workspace**，且需要使用自定义地址发送邮件且不被 Gmail 改写 `From:` 头，建议使用专用的 `"GmailWorkspace"` 服务。它连接到 `smtp-relay.gmail.com`，支持以 Workspace 域中的任意地址发送邮件。设置说明请参考 Google 的 [SMTP relay service 文档](https://support.google.com/a/answer/176600)。
@@ -55,7 +79,11 @@ const transporter = nodemailer.createTransport({
 ```
 :::
 
-关于如何设置 OAuth 2.0 凭据（含如何获取 Client ID、Client Secret 和 Refresh Token）的完整教程，请参见专门指南：[SMTP / OAuth 2.0](../smtp/oauth2)。
+有关 OAuth 2.0 凭据配置的完整流程，包括获取客户端 ID、客户端密钥和刷新令牌，请参阅 [SMTP / OAuth 2.0](/smtp/oauth2) 专题指南。
+
+:::tip
+设置 OAuth2 应用、同意页面和令牌刷新通常是 Gmail 集成中最繁琐的步骤。Nodemailer 团队提供的 [**EmailEngine**](https://emailengine.app/?utm_source=nodemailer.com&utm_medium=inline&utm_campaign=oss-docs&utm_content=using-gmail) 可处理这些步骤，并通过 REST 和 SMTP 提供账户访问。
+:::
 
 ### 应用密码（需要启用双重验证）
 
@@ -102,13 +130,13 @@ Gmail 对 24 小时内可发送的收件人数严格限制：
 
 每个收件人都单独计数，不论你发了多少邮件。例如，一封邮件的一个收件人和一个抄送，计作**2个收件人**。
 
-超过限制时 Gmail 会返回 SMTP 错误 **454 4.7.0**（“Too many recipients”）。必须等待配额重置后，再继续发送。
+超出限额后，Gmail 会通过 SMTP 错误拒绝后续邮件，例如 `550 5.4.5 Daily user sending limit exceeded`。须等待配额恢复后才能继续发送。
 
 ---
 
 ## 3. 生产环境替代方案
 
-若需更高量级可靠投递，建议更换专用邮件服务商，如 SendGrid、Postmark、[Amazon SES](../transports/ses) 或 Mailgun。这些服务针对自动化发送设计，优势包括：
+如需可靠地发送更多邮件，可考虑 SendGrid、Postmark、[Amazon SES](/transports/ses) 或 Mailgun 等专用邮件服务商。这些服务针对自动化发送设计，与 Gmail 相比有以下优点：
 
 - 不会用严格登录安全阻止合法服务器连接
 - 更高发送额度（多数免费额度每日 100-300 封邮件）
@@ -142,3 +170,11 @@ Gmail 对 24 小时内可发送的收件人数严格限制：
    ```
 
    如果连接失败，很可能是网络配置问题或 Google 阻止了你的 IP 地址。
+
+## 另请参阅
+
+- [OAuth2](/smtp/oauth2)提供令牌配置与刷新机制的完整参考。
+- [常用服务](/smtp/well-known-services)介绍了 `service: "gmail"` 等预设。
+- [SMTP 传输](/smtp/)列出了 Gmail 预设底层的连接选项。
+- [错误参考](/errors)解释了 Gmail 返回的 `EAUTH` 错误。
+- [使用 Ethereal 测试](/guides/testing-with-ethereal)介绍了无需消耗 Gmail 配额的测试方式。

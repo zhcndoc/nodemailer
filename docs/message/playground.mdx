@@ -19,7 +19,7 @@ import EmailPlayground from '@site/src/components/EmailPlayground';
 演示场支持以下消息配置字段：
 
 | 字段       | 描述                                             |
-|------------|--------------------------------------------------|
+|-------|-------------|
 | `from`     | 发件人地址（字符串或包含 `name` 和 `address` 的对象）     |
 | `to`       | 收件人地址（字符串、数组或对象）                          |
 | `cc`       | 抄送收件人                                           |
@@ -35,10 +35,10 @@ import EmailPlayground from '@site/src/components/EmailPlayground';
 :::
 
 :::warning 附件限制
-演示场只支持带有 base64 编码内容的附件。其他内容来源（文件路径、URL、流、缓冲区）在浏览器环境中不可用。每个附件必须包含：
-- `content` - base64 编码的字符串
-- `encoding` - 必须设置为 `"base64"`
-- `filename` - 文件名
+演示场只支持 Base64 编码的附件内容。浏览器环境不支持文件路径、URL、流或 Buffer 等内容来源。附件字段包括：
+- `content` 为 Base64 编码的字符串，必填
+- `encoding` 建议设为 `"base64"`。若内容可直接识别为 Base64，可以省略
+- `filename` 为文件名，可选，默认为 `"attachment"`
 - `contentType` - MIME 类型（可选，省略时根据文件名自动检测）
 - `cid` - 嵌入 HTML 图片的内容 ID（可选）
 
@@ -67,3 +67,11 @@ import EmailPlayground from '@site/src/components/EmailPlayground';
 ```
 
 更多消息配置详情，请参阅 [消息配置参考](./index.md)。
+
+## 另请参阅
+
+- [邮件配置](/message/)提供演示场所支持邮件字段的完整参考。
+- [附件](/message/attachments)介绍了可在此尝试的附件格式。
+- [内嵌图像](/message/embedded-images)介绍了 `cid:` 引用对 MIME 树的影响。
+- [流传输](/transports/stream)介绍了如何用代码生成相同的输出。
+- [使用 Ethereal 测试](/guides/testing-with-ethereal)介绍了如何将生成的邮件发到测试收件箱。

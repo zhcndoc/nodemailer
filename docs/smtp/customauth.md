@@ -1,10 +1,10 @@
 ---
 title: 自定义认证
-sidebar_position: 25
+sidebar_position: 6
 description: 使用自定义认证机制（如 NTLM 或 CRAM-MD5）扩展 SMTP 传输。
 ---
 
-Nodemailer 的 [SMTP 传输](./index.md) 默认支持常见的认证机制，如 LOGIN、PLAIN 和 [XOAUTH2](./oauth2)。但是，一些 SMTP 服务器使用 Nodemailer 无法识别的专有或不常见的认证方法。针对这些情况，你可以创建自定义认证处理器。
+Nodemailer 的 [SMTP 传输](./index.md)开箱即支持 LOGIN、PLAIN、CRAM-MD5 和 [XOAUTH2](./oauth2) 等常见认证机制。对于使用专有或少见认证方法的 SMTP 服务器，可以创建自定义认证处理程序。
 
 ## 何时需要自定义处理器？
 
@@ -18,7 +18,7 @@ Nodemailer 的 [SMTP 传输](./index.md) 默认支持常见的认证机制，如
 
 通过提供一个与方法名称完全匹配的处理器，你可让 Nodemailer 完成认证过程。
 
-如果服务器支持多种认证方法，Nodemailer 会自动选择其中一种。若想覆盖此行为并强制 Nodemailer 使用你的自定义方法，请将 `auth.method` 设置为与你的处理器名称相同。
+Nodemailer 只会自动选择自己能识别的机制（PLAIN、LOGIN、CRAM-MD5、XOAUTH2）。即使服务器声明支持某个自定义机制，也需要将 `auth.method` 设为对应的处理程序名称。此方式也可用来替换内置机制。
 
 ---
 
@@ -26,21 +26,24 @@ Nodemailer 的 [SMTP 传输](./index.md) 默认支持常见的认证机制，如
 
 要创建自定义认证处理器，请在你的 transporter 选项中添加一个 `customAuth` 对象。该对象的每个键是认证方法名称（不区分大小写，但通常使用大写），对应的值是一个执行认证流程的函数。
 
+<Tabs groupId="module-system">
+<TabItem value="cjs" label="CommonJS">
+
 ```javascript
 const nodemailer = require("nodemailer");
 
-// 定义自定义认证处理器
+// Define the custom authentication handler
 async function myCustomMethod(ctx) {
-  // 构造并发送包含自定义数据的 AUTH 命令
-  // 此示例发送 base64 编码的密码（根据你的服务器要求调整）
+  // Build and send the AUTH command with your custom data
+  // This example sends a base64-encoded password (adapt to your server's requirements)
   const response = await ctx.sendCommand(
     "AUTH MY-CUSTOM-METHOD " + Buffer.from(ctx.auth.credentials.pass).toString("base64")
   );
 
-  // 检查服务器是否接受了认证
-  // SMTP 成功状态码为 2xx（通常 235 表示认证成功）
+  // Check if the server accepted the authentication
+  // SMTP success codes are in the 2xx range (typically 235 for successful auth)
   if (response.status < 200 || response.status >= 300) {
-    throw new Error("认证失败: " + response.text);
+    throw new Error("Authentication failed: " + response.text);
   }
 }
 
@@ -49,8 +52,8 @@ const transporter = nodemailer.createTransport({
   port: 465,
   secure: true,
   auth: {
-    type: "custom",                // 告诉 Nodemailer 使用自定义处理器
-    method: "MY-CUSTOM-METHOD",    // 指定使用哪个处理器
+    type: "custom",                // any value other than "OAuth2" works; the handler is selected via "method" below
+    method: "MY-CUSTOM-METHOD",    // specifies which handler to use
     user: "username",
     pass: "verysecret",
   },
@@ -59,6 +62,46 @@ const transporter = nodemailer.createTransport({
   },
 });
 ```
+
+</TabItem>
+<TabItem value="esm" label="ESM">
+
+```javascript
+import nodemailer from "nodemailer";
+
+// Define the custom authentication handler
+async function myCustomMethod(ctx) {
+  // Build and send the AUTH command with your custom data
+  // This example sends a base64-encoded password (adapt to your server's requirements)
+  const response = await ctx.sendCommand(
+    "AUTH MY-CUSTOM-METHOD " + Buffer.from(ctx.auth.credentials.pass).toString("base64")
+  );
+
+  // Check if the server accepted the authentication
+  // SMTP success codes are in the 2xx range (typically 235 for successful auth)
+  if (response.status < 200 || response.status >= 300) {
+    throw new Error("Authentication failed: " + response.text);
+  }
+}
+
+const transporter = nodemailer.createTransport({
+  host: "smtp.example.com",
+  port: 465,
+  secure: true,
+  auth: {
+    type: "custom",                // any value other than "OAuth2" works; the handler is selected via "method" below
+    method: "MY-CUSTOM-METHOD",    // specifies which handler to use
+    user: "username",
+    pass: "verysecret",
+  },
+  customAuth: {
+    "MY-CUSTOM-METHOD": myCustomMethod,
+  },
+});
+```
+
+</TabItem>
+</Tabs>
 
 ### 处理器函数签名
 
@@ -78,29 +121,29 @@ const transporter = nodemailer.createTransport({
 
 #### `ctx.auth`
 
-你传入 `createTransport()` 的完整 `auth` 对象，包括你添加的自定义属性。
+规范化的认证对象，包含 `type`、`user`、`credentials` 和 `method`。`auth` 对象的自定义顶层属性**不会**被保留。额外的值应放在 `auth.options`，可通过 `ctx.auth.credentials.options` 访问，参见下文。
 
 #### `ctx.auth.credentials`
 
 身份验证凭据的便捷别名：
 
 | 属性       | 描述                                  |
-| ---------- | ------------------------------------- |
+| --------- | -------------------------------------------------- |
 | `user`     | 来自 `auth.user` 的用户名             |
 | `pass`     | 来自 `auth.pass` 的密码               |
 | `options`  | 来自 `auth.options` 的其他附加选项    |
 
 #### `ctx.method`
 
-使用的认证方法名（与 `auth.method` 值相同）。
+所使用的认证方法名称，即转换为大写的 `auth.method` 值。
 
 #### `ctx.extensions`
 
-服务器支持的 SMTP 扩展数组（如 `SIZE`、`STARTTLS`、`PIPELINING`）。若你的认证依赖服务器某些功能，此信息非常有用。
+由 Nodemailer 在服务器问候中识别出的 SMTP 扩展数组。可能的值包括 `SMTPUTF8`、`DSN`、`8BITMIME`、`REQUIRETLS`、`PIPELINING` 和 `SIZE`。如果认证方法依赖某项服务器功能，可以检查此数组。`STARTTLS` 不会出现在数组中，因为它会触发 TLS 升级。
 
 #### `ctx.authMethods`
 
-服务器声明支持的认证方法数组（如 `LOGIN`、`PLAIN`、[`XOAUTH2`](./oauth2)）。你可以检查期望的方法是否可用。
+Nodemailer 在服务器问候中识别出的认证方法数组，只会识别 `PLAIN`、`LOGIN`、`CRAM-MD5` 和 [`XOAUTH2`](./oauth2)。服务器声明的自定义方法名**不会**出现在这里，不能用此列表检查自定义方法。
 
 #### `ctx.maxAllowedSize`
 
@@ -113,7 +156,7 @@ const transporter = nodemailer.createTransport({
 **响应对象属性：**
 
 | 属性        | 示例                                | 描述                                  |
-| ----------- | --------------------------------- | ------------------------------------- |
+| ---------- | ------------------------------------- | ------------------------------------------- |
 | `status`    | `235`                             | SMTP 状态码（数字类型）               |
 | `code`      | `2.7.0`                           | 增强状态码（如果有）                  |
 | `text`      | `Authentication successful`       | 服务器的人类可读消息                  |
@@ -190,6 +233,14 @@ const transporter = nodemailer.createTransport({
 以下包提供了针对特定认证方法的现成处理器：
 
 | 机制      | 包名                                                                        | 备注                             |
-| --------- | ---------------------------------------------------------------------------- | -------------------------------- |
+| --------- | ---------------------------------------------------------------------------- | ------------------------------------------ |
 | NTLM      | [`nodemailer-ntlm-auth`](https://github.com/nodemailer/nodemailer-ntlm-auth) | Windows 集成认证 (NTLM)          |
-| CRAM-MD5  | [`nodemailer-cram-md5`](https://github.com/nodemailer/nodemailer-cram-md5)   | 挑战-响应认证                   |
+| CRAM-MD5 | [`nodemailer-cram-md5`](https://github.com/nodemailer/nodemailer-cram-md5) | 旧版插件。新版 Nodemailer 已原生支持 CRAM-MD5，无需此插件。 |
+
+## 另请参阅
+
+- [SMTP 传输](/smtp/)介绍了自定义处理程序所替代的 `auth` 选项。
+- [OAuth2](/smtp/oauth2)介绍了内置令牌机制，可作为实现自定义认证的参考。
+- [SMTP Connection](/extras/smtp-connection) 是运行处理程序的客户端。
+- [错误参考](/errors)介绍了如何正确报告认证失败。
+- [创建插件](/plugins/create)介绍了其他扩展点。

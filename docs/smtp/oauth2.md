@@ -1,6 +1,6 @@
 ---
 title: OAuth2
-sidebar_position: 24
+sidebar_position: 2
 description: 使用 OAuth2 访问令牌代替密码进行安全的 SMTP 身份验证。
 ---
 
@@ -11,7 +11,7 @@ OAuth2 允许您的应用使用短期有效的访问令牌，而不是存储密�
 
 :::tip
 
-管理 OAuth2 凭据可能复杂且容易出错。考虑使用 **EmailEngine** 来为您处理凭据管理。注册 EmailEngine 账户后，您可以配置 Nodemailer 通过 EmailEngine 发送邮件，无需任何身份验证配置。了解更多请点击 [这里](https://emailengine.app/sending-emails?utm_source=nodemailer&utm_campaign=nodemailer&utm_medium=tip-link)。
+管理 OAuth2 凭据需要配置多个环节。Nodemailer 团队的 [**EmailEngine**](https://emailengine.app/sending-emails?utm_source=nodemailer.com&utm_medium=inline&utm_campaign=oss-docs&utm_content=oauth2) 可注册账户、运行 OAuth2 流程并刷新令牌，Nodemailer 可直接通过它发送邮件而无需单独配置认证。
 
 :::
 
@@ -29,7 +29,7 @@ OAuth2 允许您的应用使用短期有效的访问令牌，而不是存储密�
 > **令牌权限范围**
 > 不同的邮件提供商要求不同的 OAuth 权限才能允许 SMTP 访问：
 >
-> - **Gmail** - 您的令牌必须包含 `https://mail.google.com/` 权限范围（完整设置说明见[使用 Gmail](../usage/using-gmail)）
+> - **Gmail** 要求令牌包含 `https://mail.google.com/` 作用域，完整配置步骤见[使用 Gmail](../guides/using-gmail)
 > - **Outlook** - 您的令牌必须包含 `https://outlook.office.com/SMTP.Send` 权限范围
 
 ```js
@@ -53,7 +53,7 @@ let transporter = nodemailer.createTransport({
 
 ### Gmail 专用助手 {#oauth-gmail}
 
-Nodemailer 内置了专门针对 Gmail 的 OAuth2 令牌管理助手。这些助手能够自动刷新过期令牌、使用服务账户生成新令牌，或者集成您自己的令牌提供器。有关 Gmail 的通用设置指南，包括使用应用密码作为替代身份验证方法，请参见[使用 Gmail](../usage/using-gmail)。
+Nodemailer 内置了专用于 Gmail 的 OAuth2 令牌管理辅助工具，可以自动刷新过期令牌、通过服务账户生成新令牌，或接入自定义令牌提供方。有关常规 Gmail 配置以及使用应用密码的认证方式，请参阅[使用 Gmail](../guides/using-gmail)。
 
 #### 三方授权的 OAuth2 身份验证 {#oauth-3lo}
 
@@ -68,10 +68,15 @@ Nodemailer 内置了专门针对 Gmail 的 OAuth2 令牌管理助手。这些助
   - **refreshToken** - 用户授权流程中获得的刷新令牌（必填）
   - **accessToken** - 当前访问令牌（可选；如未提供或已过期，Nodemailer 会自动生成）
   - **expires** - 以毫秒为单位的 UNIX 时间戳，表示访问令牌的过期时间（可选）
-  - **accessUrl** - 自定义令牌端点 URL（可选；默认使用 Gmail 令牌端点）
+  - **accessUrl** 是自定义令牌端点 URL（可选，默认为 Google 的 OAuth2 令牌端点 `https://accounts.google.com/o/oauth2/token`）。该 URL 必须直接响应，自 v11.0.2 起，重定向会报错
   - **timeout** - 访问令牌有效期（秒）（可选；当知道令牌有效时长但不确切知道过期时间戳时使用）
   - **customHeaders** - 令牌刷新请求中附加的 HTTP 头（可选）
   - **customParams** - 令牌刷新请求中附加的参数（可选）
+  - **tls** 是 HTTPS 令牌请求的可选 TLS 设置，默认严格验证证书。如果端点使用私有 CA，请通过 `tls.ca` 配置受信任的 CA。
+
+:::note 令牌被拒时自动重试
+如果 SMTP 服务器在认证期间拒绝当前访问令牌，Nodemailer 会自动获取新令牌，可以使用刷新令牌、服务账户，或用 `renew = true` 调用令牌提供回调，随后重新尝试认证一次。
+:::
 
 #### 两方认证（服务账户） {#oauth-2lo}
 
@@ -84,17 +89,19 @@ Nodemailer 内置了专门针对 Gmail 的 OAuth2 令牌管理助手。这些助
   - **serviceClient** - 来自服务账户 JSON 密钥文件的 `client_id`（必填）
   - **privateKey** - 服务账户私钥（PEM 格式，来自服务账户 JSON 密钥文件）（必填）
   - **scope** - 请求的 OAuth 权限范围（可选；默认 `'https://mail.google.com/'`）
-  - **serviceRequestTimeout** - 生成令牌的有效时长（秒）（可选；默认 300 秒，最大 3600 秒）
+  - **serviceRequestTimeout** 指生成的令牌所请求的有效期，以秒为单位，用作 JWT 的过期声明。可选，默认 300 秒，最长 3600 秒
+
+上文为三方 OAuth2 流程介绍的 `customHeaders` 和 `customParams` 选项，也可用于服务账户的令牌请求。
 
 #### 使用自定义令牌处理 {#custom-handling}
 
 如果您有自己的令牌管理系统，可以注册一个回调函数，Nodemailer 在需要访问令牌时会调用此函数。您可以完全控制令牌的获取和管理。
 
-使用 `transporter.set('oauth2_provision_cb', callback)` 注册回调。您的回调函数有三个参数：
+通过 `transporter.set('oauth2_provision_cb', callback)` 注册回调，也可在传输选项中将其作为 `auth.provisionCallback` 提供。回调接收三个参数：
 
 - `user` - 需要令牌的电子邮件地址
 - `renew` - 布尔值，表示之前的令牌是否失效，需要刷新
-- `cb` - 回调函数，调用格式为 `cb(error, accessToken, expires)`
+- `cb` 是接收结果的回调函数，签名为 `cb(error, accessToken, expires)`。`expires` 为可选的绝对过期时间，以毫秒为单位的 UNIX 时间戳表示。省略它会禁用令牌缓存
 
 ```js
 transporter.set("oauth2_provision_cb", (user, renew, cb) => {
@@ -103,6 +110,8 @@ transporter.set("oauth2_provision_cb", (user, renew, cb) => {
   cb(null, token);
 });
 ```
+
+回调在发送时解析，适用于每个连接，无论是否启用了连接池，以及是否为单封邮件提供了 `auth` 对象。可在 `createTransport()` 后注册回调。
 
 #### 令牌更新通知 {#update-notification}
 
@@ -122,9 +131,10 @@ transporter.on("token", (t) => {
 以下示例都使用了明确的 `host`、`port` 和 `secure` 设置。对于 Gmail 和其他常用提供商，您可以使用 `service: "gmail"` 来简化配置。完整支持的服务列表请见[知名服务](./well-known-services)。
 :::
 
-1. **使用已有令牌进行身份验证**
+<Tabs groupId="oauth2-setup">
+<TabItem value="token" label="Existing token">
 
-当您已有有效访问令牌时，使用此方法简单地用该令牌进行身份验证。
+当已有有效的访问令牌并希望用它认证时，使用此方式。Nodemailer 不会自动刷新令牌，令牌过期后发送将失败。
 
 ```js
 let transporter = nodemailer.createTransport({
@@ -139,9 +149,10 @@ let transporter = nodemailer.createTransport({
 });
 ```
 
-2. **自定义处理器** - 令牌由自己服务返回
+</TabItem>
+<TabItem value="callback" label="Custom handler">
 
-当您有单独的令牌管理服务或数据库按需提供令牌时，使用此方法。
+当独立的令牌服务或数据库按需发放令牌时，使用此方式。每个连接都会查询回调，无需为单封邮件提供 `auth`。
 
 ```js
 let transporter = nodemailer.createTransport({
@@ -154,11 +165,19 @@ let transporter = nodemailer.createTransport({
 transporter.set("oauth2_provision_cb", (user, renew, cb) => {
   cb(null, userTokens[user]);
 });
+
+transporter.sendMail({
+  from: "sender@example.com",
+  to: "recipient@example.com",
+  subject: "Message",
+  text: "Token provided by the custom handler",
+});
 ```
 
-3. **完整三方授权设置** - Nodemailer 自动刷新令牌
+</TabItem>
+<TabItem value="3lo" label="Refresh token (3LO)">
 
-当您从 Google Cloud 控制台获得 OAuth2 凭据，并通过用户授权流程取得刷新令牌时，采用此方式。Nodemailer 会自动刷新访问令牌。
+当已有 OAuth2 客户端凭据和通过用户授权流程取得的刷新令牌时，使用此方式。Nodemailer 会在访问令牌过期时自动刷新，每次刷新都会触发 [`token` 事件](#update-notification)。
 
 ```js
 let transporter = nodemailer.createTransport({
@@ -177,9 +196,10 @@ let transporter = nodemailer.createTransport({
 });
 ```
 
-4. **服务账户** - 通过两方认证重新生成令牌
+</TabItem>
+<TabItem value="2lo" label="Service account (2LO)">
 
-用于无用户交互的服务器间身份验证。服务账户模拟指定用户，自动生成令牌。
+在无需用户交互的服务器间发送中使用此方式。服务账户以 `user` 的身份操作，Nodemailer 按需生成令牌。
 
 ```js
 let transporter = nodemailer.createTransport({
@@ -197,9 +217,10 @@ let transporter = nodemailer.createTransport({
 });
 ```
 
-5. **每条邮件单独认证** - 单个传输器，多用户发送
+</TabItem>
+<TabItem value="per-message" label="Per-message auth">
 
-当您需要通过一个传输器代表多个用户发送邮件时，采用此方法。在传输器配置中定义一次客户端凭据，然后在每条邮件中传递特定用户的令牌。
+如需通过一个传输器代表多个用户发送邮件，可用此方式。在传输配置中保留客户端凭据，每封邮件携带自己的用户和令牌。
 
 ```js
 let transporter = nodemailer.createTransport({
@@ -227,6 +248,9 @@ transporter.sendMail({
 });
 ```
 
+</TabItem>
+</Tabs>
+
 :::info
 
 每条邮件身份验证仅适用于非连接池传输。如果您使用的是[连接池传输](./pooled)（`pool: true` 创建），则无法在每条邮件覆盖身份验证。
@@ -240,3 +264,11 @@ transporter.sendMail({
 - **Gmail 返回“Invalid grant”或身份验证错误**：确保您的访问令牌是带有 `https://mail.google.com/` 权限范围请求的。使用其他权限的令牌无法用于 SMTP 访问。
 - **“Access Not Configured” 错误**：请确认在 Google Cloud 控制台的 API 与服务中已启用 Gmail API。
 - **令牌迅速过期**：访问令牌通常一小时后过期。如果您使用刷新令牌，Nodemailer 会自动续期。如果您直接提供令牌，请确保在过期前刷新令牌。
+
+## 另请参阅
+
+- [使用 Gmail](/guides/using-gmail)提供从头到尾的 Gmail 配置示例。
+- [SMTP 传输](/smtp/)介绍了 OAuth2 使用的底层连接选项。
+- [自定义认证](/smtp/customauth)介绍了如何处理 Nodemailer 尚未实现的认证机制。
+- [常用服务](/smtp/well-known-services)列出了需要 OAuth2 的服务商预设。
+- [错误参考](/errors)解释了 `EAUTH` 以及令牌被拒时的错误信息。

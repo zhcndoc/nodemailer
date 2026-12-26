@@ -1,43 +1,72 @@
 ---
 title: 插件
-sidebar_position: 6
+sidebar_position: 7
 description: 在编译、流处理或传输阶段通过自定义逻辑扩展 Nodemailer。
 ---
 
 Nodemailer 设计为**可扩展**的。你可以在邮件生命周期的三个明确定义的阶段注入自定义逻辑：
 
-| 阶段                | 关键词       | 运行时机                                                                     | 典型用途                                                        |
-| ------------------ | ----------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| 阶段 | 关键字 | 运行时机 | 常见用途 |
+| ------------------ | ----------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------- |
 | **预处理**         | `compile`   | 在创建邮件对象之后，但在生成 MIME 源之前                                         | 模板渲染，自动生成纯文本版本，地址验证                           |
 | **处理**           | `stream`    | 编译 MIME 之后，准备发送邮件数据流时                                           | 内联图片，转换 HTML 内容                                        |
-| **发送**           | `transport` | 邮件准备发送时                                                               | [SMTP](/smtp/)、[SES](/transports/ses)、SparkPost、自定义 HTTP API |
+| **发送** | transport | 邮件已准备好投递时 | [SMTP](/smtp/)、[SES](/transports/ses)、SparkPost、自定义 HTTP API |
 
 :::tip
-当你希望插件适用于任何传输方式时，使用 _compile_ 和 _stream_ 插件。Transport 插件仅在你想定义完全自定义的发送机制时才需要使用。
+如需插件兼容所有传输方式，请使用 _compile_ 或 _stream_ 插件。`transporter.use()` 只接受这两个关键字。传输阶段使用传给 `nodemailer.createTransport()` 的自定义传输对象，无需用 `use()` 注册。只有定义全新的投递机制时，才需要编写传输插件。
 :::
 
 ## 编写插件
 
 插件是一个接收 mail 对象和回调函数的函数。下面是一个示例，当只提供了 HTML 内容时，自动生成纯文本版本的邮件：
 
+<Tabs groupId="module-system">
+<TabItem value="cjs" label="CommonJS">
+
 ```js
-// CommonJS 模块格式
 module.exports = function myCompilePlugin(mail, callback) {
-  // mail 对象包含一个 `data` 属性，里边是你的邮件选项
-  // 你可以读取并修改这些属性，在邮件编译前进行处理
+  // The mail object contains a `data` property with your message options
+  // You can read and modify these properties before the message is compiled
 
   if (!mail.data.text && mail.data.html) {
-    // 使用 html-to-text 包从 HTML 生成纯文本
+    // Generate plain-text from HTML using the html-to-text package
     mail.data.text = require("html-to-text").htmlToText(mail.data.html);
   }
 
-  // 完成后一定要调用回调
-  // 成功时不传参数，出错时传入 Error 对象以终止发送
+  // Always call the callback when done
+  // Pass no arguments for success, or pass an Error to abort sending
   callback();
 };
 ```
 
+</TabItem>
+<TabItem value="esm" label="ESM">
+
+```js
+import { htmlToText } from "html-to-text";
+
+export default function myCompilePlugin(mail, callback) {
+  // The mail object contains a `data` property with your message options
+  // You can read and modify these properties before the message is compiled
+
+  if (!mail.data.text && mail.data.html) {
+    // Generate plain-text from HTML using the html-to-text package
+    mail.data.text = htmlToText(mail.data.html);
+  }
+
+  // Always call the callback when done
+  // Pass no arguments for success, or pass an Error to abort sending
+  callback();
+}
+```
+
+</TabItem>
+</Tabs>
+
 要使用该插件，请通过 `use()` 方法注册到传输实例上：
+
+<Tabs groupId="module-system">
+<TabItem value="cjs" label="CommonJS">
 
 ```js
 const nodemailer = require("nodemailer");
@@ -46,6 +75,22 @@ const transport = nodemailer.createTransport({ sendmail: true });
 // 注册一个 compile 插件 — 它会在 MIME 生成之前运行
 transport.use("compile", require("./myCompilePlugin"));
 ```
+
+</TabItem>
+<TabItem value="esm" label="ESM">
+
+```js
+import nodemailer from "nodemailer";
+import myCompilePlugin from "./myCompilePlugin.js";
+
+const transport = nodemailer.createTransport({ sendmail: true });
+
+// Register a compile plugin - it will run before MIME generation
+transport.use("compile", myCompilePlugin);
+```
+
+</TabItem>
+</Tabs>
 
 ### 错误处理
 
@@ -73,3 +118,11 @@ callback(new Error("模板未找到"));
 ---
 
 需要更多控制？参见 **[创建插件](/plugins/create)**，了解插件 API 的详细指南。
+
+## 另请参阅
+
+- [创建插件](/plugins/create)提供各阶段的 API 和完整示例。
+- [DKIM](/dkim/) 是 Nodemailer 内置的流阶段变换。
+- [邮件配置](/message/)说明了编译阶段插件所处理的邮件数据。
+- [传输方式](/transports/)列出了可以和自定义传输并列使用的内置传输。
+- [Mailcomposer](/extras/mailcomposer) 构建插件所读取的 MIME 输出。

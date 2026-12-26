@@ -1,6 +1,6 @@
 ---
 title: 自定义源
-sidebar_position: 18
+sidebar_position: 9
 description: 提供您自己的预构建 RFC 822/EML 源，而不是让 Nodemailer 生成它。
 ---
 
@@ -11,6 +11,8 @@ description: 提供您自己的预构建 RFC 822/EML 源，而不是让 Nodemail
 1. **整封消息** - 提供包含所有头部和正文内容的完整 RFC 822 文档。
 2. **每个替代内容** - 提供预构建的 MIME 部分，如 `text/plain`、`text/html` 或其他替代内容类型。
 3. **每个附件** - 提供完整的附件，包括其 MIME 头部和正文。
+
+在各层级，`raw` 支持与附件内容相同的来源形式，包括字符串、`Buffer`、可读流、`{ path: "/path/to/message.eml" }` 或 `{ href: "https://example.com/message.eml" }`。
 
 :::tip 始终设置信封
 当您对整封消息使用 **raw** 时，必须明确提供 `envelope.from` 和 `envelope.to`。Nodemailer 不会从原始消息内容中解析这些值。信封告诉 [SMTP](../smtp/) 服务器在邮件传输过程中的发件人与收件人信息。
@@ -34,7 +36,7 @@ Subject: 你好，世界
 };
 ```
 
-> 使用字符串时，换行符会按原样传递。如果您的邮件服务器要求使用 `\r\n` 换行符（如 RFC 5321 所规定），请确保您的 raw 内容使用了它们。
+> 生成邮件时会保留原始内容中的换行符。SMTP 传输在发送时会将单独的 `\n` 统一为 `\r\n`。流传输、SES 等其他传输会保留原始内容。如需保证它们输出 CRLF，请设置邮件选项 `newline: 'windows'`。
 
 ### 2. EML 文件作为整封消息
 
@@ -53,6 +55,12 @@ const message = {
 ```
 
 路径可以是绝对路径，也可以是相对于当前工作目录（`process.cwd()`）的相对路径。
+
+:::warning 不要根据不可信输入构建 `raw`
+`raw` 的内容会原样投递。若允许用户控制 `{ path }` 或 `{ href }`，有可能在邮件中泄露本地文件或造成服务器端请求伪造。
+
+处理不可信邮件数据时，请设置 [`disableFileAccess` 和 `disableUrlAccess`](./#security-options)。这两个选项与对附件的处理相同，也适用于 `raw`，分别以 `EFILEACCESS` 或 `EURLACCESS` 错误阻止发送。
+:::
 
 ### 3. 字符串作为附件
 
@@ -73,3 +81,11 @@ Content-Disposition: attachment; filename="notes.txt"
   ],
 };
 ```
+
+## 另请参阅
+
+- [邮件配置](/message/)列出了自行提供原始邮件源时会被忽略的字段。
+- [Mailcomposer](/extras/mailcomposer) 可生成你要发送的邮件源。
+- [DKIM](/dkim/)介绍了如何签署自行构建的邮件。
+- [SMTP 信封](/smtp/envelope)介绍了如何设置原始邮件源无法提供的信封地址。
+- [流传输](/transports/stream)可用于检查实际发送的字节。

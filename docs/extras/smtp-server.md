@@ -4,7 +4,7 @@ sidebar_position: 1
 description: 通过身份验证和消息处理，创建自定义 SMTP 和 LMTP 服务器实例。
 ---
 
-动态创建 SMTP 和 LMTP 服务器实例。_smtp-server_ 模块 **不** 是像 [Haraka](https://haraka.github.io/) 这样功能完整的邮件服务器应用程序。它只是为您的 Node.js 应用提供添加自定义 SMTP 或 LMTP 监听器的便捷方式。它是现已弃用的 [simplesmtp](https://www.npmjs.com/package/simplesmtp) 模块服务器部分的继任者。要使用匹配的 SMTP 客户端，请参见 [SMTP Connection](./smtp-connection)。该模块在开发环境中也非常适用于[测试邮件功能](../smtp/testing)。
+可按需创建 SMTP 和 LMTP 服务器实例。_smtp-server_ 模块 **并非** [Haraka](https://haraka.github.io/) 那样的完整邮件服务器应用，而是方便 Node.js 应用添加自定义 SMTP 或 LMTP 监听器。它接替了已废弃的 [simplesmtp](https://www.npmjs.com/package/simplesmtp) 模块中的服务器部分。配套的 SMTP 客户端参见 [SMTP Connection](./smtp-connection)。此模块也可用于开发环境中[测试邮件功能](../guides/testing-with-ethereal)。
 
 ## 使用方法
 
@@ -16,9 +16,22 @@ npm install smtp-server --save
 
 ### 2. 在脚本中引入
 
+<Tabs groupId="module-system">
+<TabItem value="cjs" label="CommonJS">
+
 ```javascript
 const { SMTPServer } = require("smtp-server");
 ```
+
+</TabItem>
+<TabItem value="esm" label="ESM">
+
+```javascript
+import { SMTPServer } from "smtp-server";
+```
+
+</TabItem>
+</Tabs>
 
 ### 3. 创建服务器实例
 
@@ -41,26 +54,26 @@ server.close(callback);
 ## 配置选项参考
 
 | 选项                                                                       | 类型                | 默认值               | 说明                                                                                                                           |
-| ---------------------------------------------------------------------------- | ------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| ---------------------------------------------------------------------------- | ------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | **secure**                                                                   | `Boolean`           | `false`              | 以 TLS 模式启动服务器。如果为 `false`，仍可通过 `STARTTLS` 升级非 TLS 连接。                                                     |
 | **name**                                                                     | `String`            | `os.hostname()`      | 服务器主机名，会在问候横幅中声明。                                                                                             |
 | **banner**                                                                   | `String`            | -                    | 自定义问候信息，附加到客户端首次连接时发送的标准 ESMTP 横幅后面。                                                               |
 | **heloResponse**                                                             | `String`            | `'%s Nice to meet you, %s'` | HELO/EHLO 响应的格式字符串。使用 `%s` 占位符：第一个为服务器名，第二个为客户端主机名。                                        |
 | **size**                                                                     | `Number`            | `0`                  | 最大允许消息大小（字节）。`0` 表示无限制。                                                                                      |
 | **hideSize**                                                                 | `Boolean`           | `false`              | 在 EHLO 响应中隐藏 SIZE 限制，但仍会内部跟踪 `stream.sizeExceeded`。                                                           |
-| **authMethods**                                                              | `String[]`          | `['PLAIN', 'LOGIN']` | 提供的认证机制。根据需要添加 `'XOAUTH2'` 和/或 `'CRAM-MD5'`。                                                                   |
+| **authMethods** | `String[]` | `['LOGIN', 'PLAIN']` | 向客户端声明的认证机制。可按需加入 `'XOAUTH2'` 和 `'CRAM-MD5'`。 |
 | **authOptional**                                                             | `Boolean`           | `false`              | 允许客户端不经过认证直接进行操作。为 `false` 时，发送邮件前必须通过认证。                                                     |
 | **disabledCommands**                                                         | `String[]`          | -                    | 要禁用的 SMTP 命令，例如 `['AUTH']` 可完全禁用认证。                                                                           |
 | **hideSTARTTLS / hidePIPELINING / hide8BITMIME / hideSMTPUTF8**              | `Boolean`           | `false`              | 在 EHLO 响应中隐藏指定的能力。                                                                                                   |
 | **hideENHANCEDSTATUSCODES**                                                  | `Boolean`           | `true`               | 为 `true`（默认）时响应中不包含增强状态码 (RFC 2034/3463)，设置为 `false` 可启用。                                              |
 | **hideDSN**                                                                  | `Boolean`           | `true`               | 为 `true`（默认）时隐藏 DSN（传递状态通知）能力，设置为 `false` 可启用 DSN 支持。                                                |
 | **hideREQUIRETLS**                                                           | `Boolean`           | `true`               | 为 `true`（默认）时隐藏 REQUIRETLS 能力 (RFC 8689)，设置为 `false` 则广告 REQUIRETLS 支持。                                     |
-| **allowInsecureAuth**                                                        | `Boolean`           | `false`              | 允许在未加密连接上进行认证。生产环境不推荐。                                                                                     |
+| **allowInsecureAuth** | `Boolean` | `false` | 允许在未加密连接上认证，不建议在生产环境中启用。请同时检查 STARTTLS 设置。如果 STARTTLS 被 `hideSTARTTLS` 隐藏或被 `disabledCommands` 禁用，服务器仍允许在未加密连接上执行 AUTH。 |
 | **disableReverseLookup**                                                     | `Boolean`           | `false`              | 跳过客户端 IP 地址的反向 DNS 查找。                                                                                             |
 | **sniOptions**                                                               | `Map \| Object`     | -                    | 按 SNI 主机名键入的 TLS 选项，用于根据请求的主机名提供不同证书。                                                                 |
 | **logger**                                                                   | `Boolean \| Object` | `false`              | 设置为 `true` 则记录到控制台，或提供一个兼容 Bunyan 的 logger 实例。                                                             |
 | **maxClients**                                                               | `Number`            | `Infinity`           | 最大并发客户端连接数。                                                                                                           |
-| **useProxy**                                                                 | `Boolean`           | `false`              | 在 SMTP 会话开始前，期望接收 HAProxy [PROXY 协议](http://www.haproxy.org/download/1.5/doc/proxy-protocol.txt) 头部。              |
+| **useProxy** | `Boolean \| String[]` | `false` | 要求 SMTP 会话前提供 HAProxy 的 [PROXY 协议](http://www.haproxy.org/download/1.5/doc/proxy-protocol.txt)标头。可设为 `true`，也可传入受信任的来源 IP 地址数组，`['*']` 代表任意来源。 |
 | **useXClient / useXForward**                                                 | `Boolean`           | `false`              | 启用 Postfix 的 [XCLIENT](http://www.postfix.org/XCLIENT_README.html) 或 [XFORWARD](http://www.postfix.org/XFORWARD_README.html) 扩展。 |
 | **lmtp**                                                                     | `Boolean`           | `false`              | 使用 LMTP（本地邮件传输协议）而非 SMTP。                                                                                         |
 | **socketTimeout**                                                            | `Number`            | `60_000`             | 在断开空闲客户端连接前的毫秒数超时。                                                                                             |
@@ -125,6 +138,9 @@ heloResponse: "%s 向 %s 问好"
 
 如果您启用了 TLS（`secure: true`）或希望保留 `STARTTLS` 的可用性（默认），应使用 `key`、`cert`，可选地加上 `ca` 选项提供有效证书。若无合适证书，_smtp-server_ 会为 `localhost` 使用自签名证书，大多数邮件客户端将拒绝该证书。
 
+<Tabs groupId="module-system">
+<TabItem value="cjs" label="CommonJS">
+
 ```javascript
 const fs = require("fs");
 const server = new SMTPServer({
@@ -134,6 +150,22 @@ const server = new SMTPServer({
 });
 server.listen(465);
 ```
+
+</TabItem>
+<TabItem value="esm" label="ESM">
+
+```javascript
+import fs from "fs";
+const server = new SMTPServer({
+  secure: true,
+  key: fs.readFileSync("private.key"),
+  cert: fs.readFileSync("server.crt"),
+});
+server.listen(465);
+```
+
+</TabItem>
+</Tabs>
 
 ---
 
@@ -156,8 +188,9 @@ server.on("error", (err) => {
 ```javascript
 const server = new SMTPServer({
   onAuth(auth, session, callback) {
-    // auth.method 包含认证方式： 'PLAIN', 'LOGIN', 'XOAUTH2', 或 'CRAM-MD5'
-    // 调用 callback(err) 拒绝，或 callback(null, { user: ... }) 接受
+    // auth.method contains the authentication method: 'PLAIN', 'LOGIN', 'XOAUTH2', or 'CRAM-MD5'
+    // (when useXClient is enabled, it may also be 'XCLIENT' with password set to null)
+    // Call callback(err) to reject, or callback(null, { user: ... }) to accept
   },
 });
 ```
@@ -184,6 +217,23 @@ const server = new SMTPServer({
       return callback(null, {
         data: { status: "401", schemes: "bearer" },
       });
+    }
+    callback(null, { user: auth.username });
+  },
+});
+```
+
+### 质询响应认证（`CRAM-MD5`）
+
+CRAM-MD5 不会提供可直接比较的明文密码。`auth` 对象会提供 `username`、`challenge`、`challengeResponse` 和 `validatePassword(password)`，不含 `password` 属性。用该用户的已知密码验证时，响应匹配则辅助方法返回 `true`：
+
+```javascript
+const server = new SMTPServer({
+  authMethods: ["CRAM-MD5"],
+  onAuth(auth, session, callback) {
+    const expectedPassword = lookupPassword(auth.username);
+    if (!expectedPassword || !auth.validatePassword(expectedPassword)) {
+      return callback(new Error("Invalid username or password"));
     }
     callback(null, { user: auth.username });
   },
@@ -260,7 +310,10 @@ onRcptTo(address, session, callback) {
 
 ## 处理来信内容（`onData`）
 
-`onData` 回调接收包含邮件消息数据的可读流。消息会按客户端发送的原样流式传输。若要解析收到的消息，可使用 [MailParser](./mailparser)。
+`onData` 回调收到一个包含邮件数据的可读流。SMTP 点转义已经解码，结束标记 `<CRLF>.<CRLF>` 已移除。邮件头和其他内容均保持原样。可使用 [MailParser](./mailparser) 解析收到的邮件。
+
+<Tabs groupId="module-system">
+<TabItem value="cjs" label="CommonJS">
 
 ```javascript
 onData(stream, session, callback) {
@@ -270,6 +323,21 @@ onData(stream, session, callback) {
   stream.on("end", () => callback(null, "消息已排队"));
 }
 ```
+
+</TabItem>
+<TabItem value="esm" label="ESM">
+
+```javascript
+// with `import fs from "fs";` at the top of the module
+onData(stream, session, callback) {
+  const writeStream = fs.createWriteStream("/tmp/message.eml");
+  stream.pipe(writeStream);
+  stream.on("end", () => callback(null, "Message queued"));
+}
+```
+
+</TabItem>
+</Tabs>
 
 :::note
 _smtp-server_ 不会向消息添加 `Received:` 头。如果需要符合 RFC 5321，您必须自己添加此头。
@@ -329,7 +397,7 @@ const server = new SMTPServer({
 Session 对象包含当前连接信息，会传入所有回调处理函数。
 
 | 属性              | 类型                              | 说明                                                                |
-| ----------------- | --------------------------------- | ------------------------------------------------------------------- |
+| --------------------- | --------------------------------- | ------------------------------------------------------------------------ |
 | **id**            | `String`                          | 此连接的唯一标识符（随机生成）                                      |
 | **remoteAddress**  | `String`                          | 客户端 IP 地址                                                      |
 | **clientHostname** | `String`                          | 客户端反向 DNS 主机名（除非设置了 `disableReverseLookup`）          |
@@ -350,8 +418,7 @@ Session 对象包含当前连接信息，会传入所有回调处理函数。
 {
   "mailFrom": {
     "address": "sender@example.com",
-    "args": { "SIZE": "12345", "RET": "HDRS", "BODY": "8BITMIME", "SMTPUTF8": true, "REQUIRETLS": true },
-    "dsn": { "ret": "HDRS", "envid": "abc123" }
+    "args": { "SIZE": "12345", "RET": "HDRS", "BODY": "8BITMIME", "SMTPUTF8": true, "REQUIRETLS": true }
   },
   "rcptTo": [
     {
@@ -371,7 +438,7 @@ Session 对象包含当前连接信息，会传入所有回调处理函数。
 ```
 
 | 属性         | 类型       | 说明                                                             |
-| ------------ | ---------- | ---------------------------------------------------------------- |
+| ------------- | ---------- | ---------------------------------------------------------------- |
 | **mailFrom** | `Object`   | 发件人地址对象（详见下方地址对象）。                              |
 | **rcptTo**   | `Object[]` | 收件人地址对象数组。                                             |
 | **bodyType** | `String`   | 消息体编码： `'7bit'`（默认）或 `'8bitmime'`（RFC 6152）。       |
@@ -387,14 +454,11 @@ Session 对象包含当前连接信息，会传入所有回调处理函数。
 
 ```jsonc
 {
-  "address": "sender@example.com",
+  "address": "user1@example.com",
   "args": {
-    "SIZE": "12345",
-    "RET": "HDRS"
+    "NOTIFY": "SUCCESS,FAILURE"
   },
   "dsn": {
-    "ret": "HDRS",
-    "envid": "abc123",
     "notify": ["SUCCESS", "FAILURE"],
     "orcpt": "rfc822;original@example.com"
   }
@@ -402,19 +466,21 @@ Session 对象包含当前连接信息，会传入所有回调处理函数。
 ```
 
 | 字段        | 说明                                                            |
-| ----------- | --------------------------------------------------------------- |
+| ----------- | -------------------------------------------------------- |
 | **address** | 来自 `MAIL FROM:` 或 `RCPT TO:` 命令的邮件地址                  |
 | **args**    | 其他 SMTP 参数（键均为大写）                                   |
-| **dsn**     | DSN 特定参数（启用 DSN 时存在）                                 |
+| **dsn** | DSN 专用参数。仅当客户端提供 NOTIFY 或 ORCPT 参数时，才会出现在对应的 `rcptTo` 条目上。 |
 
 ### DSN 对象属性
 
-| 属性       | 类型       | 说明                                          |
-| ---------- | ---------- | --------------------------------------------- |
-| **ret**    | `String`   | 返回类型：`'FULL'` 或 `'HDRS'` （来自 MAIL FROM）|
-| **envid**  | `String`   | 信封标识符（来自 MAIL FROM）                   |
-| **notify** | `String[]` | 通知条件（来自 RCPT TO）                       |
-| **orcpt**  | `String`   | 原始收件人地址（来自 RCPT TO）                 |
+MAIL FROM 的 `RET` 和 `ENVID` 参数存放在 `session.envelope.dsn` 的 `ret` 和 `envid` 属性中。RCPT TO 参数则存放在对应收件人的 `dsn` 对象中：
+
+| 属性 | 位置 | 类型 | 说明 |
+| ---------- | ----------------------- | ---------- | ------------------------------------------ |
+| **ret** | `session.envelope.dsn` | `String` | 返回内容的类型，取 `'FULL'` 或 `'HDRS'`。 |
+| **envid** | `session.envelope.dsn` | `String` | 信封标识符。 |
+| **notify** | `rcptTo[i].dsn` | `String[]` | 触发收件人通知的条件。 |
+| **orcpt** | `rcptTo[i].dsn` | `String` | 原始收件人地址。 |
 
 ---
 
@@ -456,7 +522,7 @@ const server = new SMTPServer({
 ### 增强状态代码参考
 
 | 响应码 | 增强码  | 说明              |
-| ------ | ------- | ----------------- |
+| ------------- | ------------- | -------------------------- |
 | `250`  | `2.0.0` | 普通成功          |
 | `250`  | `2.1.0` | MAIL FROM 接受    |
 | `250`  | `2.1.5` | RCPT TO 接受      |
@@ -499,22 +565,22 @@ DSN 参数可通过 session 和地址对象在回调处理函数中访问：
 
 ```javascript
 const server = new SMTPServer({
-  hideDSN: false, // 必须启用 DSN
+  hideDSN: false, // Required to enable DSN
   onMailFrom(address, session, callback) {
-    // 访问 MAIL FROM 的 DSN 参数
-    const ret = session.envelope.dsn.ret; // 'FULL' 或 'HDRS'
-    const envid = session.envelope.dsn.envid; // 信封 ID
+    // Access DSN parameters from MAIL FROM
+    const ret = session.envelope.dsn.ret; // 'FULL' or 'HDRS'
+    const envid = session.envelope.dsn.envid; // Envelope ID
 
     console.log(`RET: ${ret}, ENVID: ${envid}`);
     callback();
   },
 
   onRcptTo(address, session, callback) {
-    // 访问 RCPT TO 的 DSN 参数
-    const notify = address.dsn.notify; // ['SUCCESS', 'FAILURE', 'DELAY']
-    const orcpt = address.dsn.orcpt; // 原始收件人
+    // Access DSN parameters from RCPT TO
+    // address.dsn only exists when the client sent NOTIFY/ORCPT parameters
+    const { notify, orcpt } = address.dsn || {};
 
-    console.log(`NOTIFY: ${notify.join(",")}, ORCPT: ${orcpt}`);
+    console.log(`NOTIFY: ${(notify || []).join(",")}, ORCPT: ${orcpt}`);
     callback();
   },
 });
@@ -533,161 +599,158 @@ _smtp-server_ 会自动验证 DSN 参数：
 
 ```javascript
 const server = new SMTPServer({
-  hideDSN: false, // 必须启用 DSN
+  hideDSN: false, // Required to enable DSN
   onMailFrom(address, session, callback) {
     const { ret, envid } = session.envelope.dsn;
-    console.log(`发件人 ${address.address}, RET=${ret}, ENVID=${envid}`);
+    console.log(`Mail from ${address.address}, RET=${ret}, ENVID=${envid}`);
     callback();
   },
 
   onRcptTo(address, session, callback) {
-    const { notify, orcpt } = address.dsn;
-    console.log(`收件人 ${address.address}, NOTIFY=${notify.join(",")}, ORCPT=${orcpt}`);
+    // address.dsn is undefined unless the client supplied NOTIFY/ORCPT
+    const { notify, orcpt } = address.dsn || {};
+    console.log(`Rcpt to ${address.address}, NOTIFY=${(notify || []).join(",")}, ORCPT=${orcpt}`);
     callback();
   },
 
   onData(stream, session, callback) {
-    // 处理带有 DSN 上下文的消息
+    // Process message with DSN context
     const { dsn } = session.envelope;
-    console.log(`处理消息，DSN 信息：${JSON.stringify(dsn)}`);
+    console.log(`Processing message with DSN: ${JSON.stringify(dsn)}`);
 
     stream.on("end", () => {
-      callback(null, "消息已接受，用于投递");
+      callback(null, "Message accepted for delivery");
     });
     stream.resume();
   },
 });
 ```
 
-### 生产环境 DSN 实现示例
+### 使用 Nodemailer 返回 DSN
 
-以下为一个完整示例，演示如何使用 Nodemailer 实现 DSN 通知功能：
+上述参数决定 *是否* 发送报告以及发往 *何处*，报告本身要另行构建。投递状态通知是 [RFC 3464](https://www.rfc-editor.org/rfc/rfc3464) 定义的一种 `multipart/report` 邮件，其中包含 `message/delivery-status` 部分。Nodemailer 没有专用选项来构建这种结构，可自行生成报告正文，再将完整邮件交给 [`raw`](/message/custom-source)。
+
+<Tabs groupId="module-system">
+<TabItem value="cjs" label="CommonJS">
 
 ```javascript
-const { SMTPServer } = require("smtp-server");
 const nodemailer = require("nodemailer");
+const crypto = require("crypto");
 
-// 创建 Nodemailer 传输器用于发送 DSN 通知
-const dsnTransporter = nodemailer.createTransport({
-  host: "smtp.example.com",
-  port: 587,
-  secure: false,
-  auth: {
-    user: "dsn-sender@example.com",
-    pass: "your-password",
-  },
-});
+const transporter = nodemailer.createTransport({ host: "smtp.example.com", port: 587 });
 
-// DSN 通知生成器
-class DSNNotifier {
-  constructor(transporter) {
-    this.transporter = transporter;
-  }
-
-  async sendSuccessNotification(envelope, messageId, deliveryTime) {
-    // 仅当请求 SUCCESS 通知时发送
-    const needsSuccessNotification = envelope.rcptTo.some((rcpt) => rcpt.dsn.notify && rcpt.dsn.notify.includes("SUCCESS"));
-
-    if (!needsSuccessNotification || !envelope.mailFrom.address) {
-      return;
-    }
-
-    const dsnMessage = this.generateDSNMessage({
-      action: "delivered",
-      status: "2.0.0",
-      envelope,
-      messageId,
-      deliveryTime,
-      diagnosticCode: "smtp; 250 2.0.0 Message accepted for delivery",
-    });
-
-    await this.transporter.sendMail({
-      from: "postmaster@example.com",
-      to: envelope.mailFrom.address,
-      subject: "传递状态通知（成功）",
-      text: dsnMessage.text,
-      headers: {
-        "Auto-Submitted": "auto-replied",
-        "Content-Type": "multipart/report; report-type=delivery-status",
-      },
-    });
-  }
-
-  generateDSNMessage({ action, status, envelope, messageId, deliveryTime, diagnosticCode }) {
-    const { dsn } = envelope;
-    const timestamp = deliveryTime || new Date().toISOString();
-
-    // 生成符合 RFC 3464 的传递状态通知
-    const text = `这是自动生成的传递状态通知。
-
-原始邮件详情：
-- 消息 ID: ${messageId}
-- 信封 ID: ${dsn.envid || "未提供"}
-- 发件人: ${envelope.mailFrom.address}
-- 收件人: ${envelope.rcptTo.map((r) => r.address).join(", ")}
-- 动作: ${action}
-- 状态: ${status}
-- 时间: ${timestamp}
-
-${action === "delivered" ? "您的邮件已成功传递给所有收件人。" : "传递到一个或多个收件人失败。"}`;
-
-    return { text };
-  }
+function buildDsn({ from, to, reportingMta, envid, finalRecipient, action, status, diagnosticCode }) {
+  const boundary = "dsn-" + crypto.randomBytes(12).toString("hex");
+  return [
+    `From: ${from}`,
+    `To: ${to}`,
+    "Subject: Delivery Status Notification",
+    "Auto-Submitted: auto-generated",
+    "MIME-Version: 1.0",
+    `Content-Type: multipart/report; report-type=delivery-status; boundary="${boundary}"`,
+    "",
+    `--${boundary}`,
+    "Content-Type: text/plain; charset=utf-8",
+    "",
+    `Delivery to ${finalRecipient} resulted in: ${action} (${status}).`,
+    "",
+    `--${boundary}`,
+    "Content-Type: message/delivery-status",
+    "",
+    `Reporting-MTA: dns; ${reportingMta}`,
+    ...(envid ? [`Original-Envelope-Id: ${envid}`] : []),
+    `Arrival-Date: ${new Date().toUTCString()}`,
+    "",
+    `Final-Recipient: rfc822; ${finalRecipient}`,
+    `Action: ${action}`,
+    `Status: ${status}`,
+    `Diagnostic-Code: ${diagnosticCode}`,
+    "",
+    `--${boundary}--`,
+    "",
+  ].join("\r\n");
 }
-
-// 创建 DSN 通知实例
-const dsnNotifier = new DSNNotifier(dsnTransporter);
-
-// 启用 DSN 支持的 SMTP 服务器
-const server = new SMTPServer({
-  hideDSN: false, // 启用 DSN
-  name: "mail.example.com",
-
-  onMailFrom(address, session, callback) {
-    const { dsn } = session.envelope;
-    console.log(`MAIL FROM: ${address.address}, RET=${dsn.ret}, ENVID=${dsn.envid}`);
-    callback();
-  },
-
-  onRcptTo(address, session, callback) {
-    const { notify, orcpt } = address.dsn;
-    console.log(`RCPT TO: ${address.address}, NOTIFY=${notify?.join(",")}, ORCPT=${orcpt}`);
-    callback();
-  },
-
-  async onData(stream, session, callback) {
-    const messageId = `msg-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-
-    stream.on("end", async () => {
-      try {
-        // 模拟消息投递
-        const deliveryTime = new Date();
-
-        // 如果请求，发送 DSN 成功通知
-        await dsnNotifier.sendSuccessNotification(session.envelope, messageId, deliveryTime);
-
-        callback(null, `消息 ${messageId} 已接受用于投递`);
-      } catch (error) {
-        callback(error);
-      }
-    });
-
-    stream.resume();
-  },
-});
-
-server.listen(2525, () => {
-  console.log("启用了 DSN 的 SMTP 服务器监听 2525 端口");
-});
 ```
 
-此示例演示了：
+</TabItem>
+<TabItem value="esm" label="ESM">
 
-- **完整 DSN 工作流程**：从参数解析到通知发送
-- **符合 RFC 的 DSN 消息**，包含合适的头部和内容
-- **基于 NOTIFY 参数的条件通知**
-- **与 Nodemailer 集成** 以发送 DSN 通知
-- **生产环境结构**，包含错误处理
+```javascript
+import nodemailer from "nodemailer";
+import crypto from "crypto";
+
+const transporter = nodemailer.createTransport({ host: "smtp.example.com", port: 587 });
+
+function buildDsn({ from, to, reportingMta, envid, finalRecipient, action, status, diagnosticCode }) {
+  const boundary = "dsn-" + crypto.randomBytes(12).toString("hex");
+  return [
+    `From: ${from}`,
+    `To: ${to}`,
+    "Subject: Delivery Status Notification",
+    "Auto-Submitted: auto-generated",
+    "MIME-Version: 1.0",
+    `Content-Type: multipart/report; report-type=delivery-status; boundary="${boundary}"`,
+    "",
+    `--${boundary}`,
+    "Content-Type: text/plain; charset=utf-8",
+    "",
+    `Delivery to ${finalRecipient} resulted in: ${action} (${status}).`,
+    "",
+    `--${boundary}`,
+    "Content-Type: message/delivery-status",
+    "",
+    `Reporting-MTA: dns; ${reportingMta}`,
+    ...(envid ? [`Original-Envelope-Id: ${envid}`] : []),
+    `Arrival-Date: ${new Date().toUTCString()}`,
+    "",
+    `Final-Recipient: rfc822; ${finalRecipient}`,
+    `Action: ${action}`,
+    `Status: ${status}`,
+    `Diagnostic-Code: ${diagnosticCode}`,
+    "",
+    `--${boundary}--`,
+    "",
+  ].join("\r\n");
+}
+```
+
+</TabItem>
+</Tabs>
+
+只有在发件人请求对应类别的报告时才发送。不要向空回退路径发送报告，以免两台服务器反复互发退信：
+
+```javascript
+async function reportDelivery(session, recipient) {
+  const returnPath = session.envelope.mailFrom && session.envelope.mailFrom.address;
+  const notify = (recipient.dsn && recipient.dsn.notify) || [];
+
+  // an empty MAIL FROM is the null sender: it is already a bounce, so never reply to it
+  if (!returnPath || !notify.includes("SUCCESS")) {
+    return;
+  }
+
+  const raw = buildDsn({
+    from: "postmaster@example.com",
+    to: returnPath,
+    reportingMta: "mail.example.com",
+    envid: session.envelope.dsn.envid,
+    finalRecipient: recipient.address,
+    action: "delivered",
+    status: "2.0.0",
+    diagnosticCode: "smtp; 250 2.0.0 Message accepted for delivery",
+  });
+
+  // raw needs an explicit envelope, since Nodemailer does not parse one out of it
+  await transporter.sendMail({
+    envelope: { from: "postmaster@example.com", to: [returnPath] },
+    raw,
+  });
+}
+```
+
+:::note
+接收系统会解析 `Action` 和 `Status` 字段。请使用 [RFC 3463](https://www.rfc-editor.org/rfc/rfc3463) 的增强状态码。`2.x.x` 表示成功，`4.x.x` 表示暂时失败，对应 `Action: delayed`。`5.x.x` 表示永久失败，对应 `Action: failed`。
+:::
 
 ---
 
@@ -744,15 +807,15 @@ const server = new SMTPServer({
 
 `REQUIRETLS` 参数表示客户端要求整个传输链使用 TLS 加密，而不仅仅是客户端到服务器的连接。这在传输敏感消息且禁止未加密传播时非常有用。
 
-**重要：** REQUIRETLS 默认关闭，必须显式启用：
+**注意：** 服务器默认隐藏 REQUIRETLS 能力。设为 `hideREQUIRETLS: false` 可在 EHLO 响应中声明支持。无论此选项如何设置，服务器都会在 TLS 连接上接受 `REQUIRETLS` 参数：
 
 ```javascript
 const server = new SMTPServer({
-  hideREQUIRETLS: false, // 启用 REQUIRETLS 支持
+  hideREQUIRETLS: false, // Advertise REQUIRETLS in EHLO
   onMailFrom(address, session, callback) {
     if (session.envelope.requireTLS) {
-      console.log("要求全链路 TLS");
-      // 确保下游传递也使用 TLS
+      console.log("TLS required for entire delivery chain");
+      // Ensure downstream delivery also uses TLS
     }
     callback();
   },
@@ -843,4 +906,12 @@ _smtp-server_ 自动验证所有 MAIL FROM 参数：
 
 ## 许可证
 
-[MIT](https://github.com/nodemailer/nodemailer/blob/master/LICENSE)
+[MIT-0](https://github.com/nodemailer/smtp-server/blob/master/LICENSE)
+
+## 另请参阅
+
+- [接收邮件](/guides/receiving-email)说明了服务器在入站流程中的位置。
+- [MailParser](/extras/mailparser) 可解析此服务器传给应用的邮件流。
+- [SMTP Connection](/extras/smtp-connection) 提供同一协议的客户端实现。
+- [SMTP 信封](/smtp/envelope)从发送端说明了服务器接收到的信封。
+- [额外模块](/extras/)列出了其余配套软件包。

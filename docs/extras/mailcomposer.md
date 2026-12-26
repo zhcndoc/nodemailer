@@ -20,9 +20,22 @@ npm install nodemailer
 
 ### 2. 在代码中导入 MailComposer
 
+<Tabs groupId="module-system">
+<TabItem value="cjs" label="CommonJS">
+
 ```js
 const MailComposer = require("nodemailer/lib/mail-composer");
 ```
+
+</TabItem>
+<TabItem value="esm" label="ESM">
+
+```js
+import MailComposer from "nodemailer/lib/mail-composer";
+```
+
+</TabItem>
+</Tabs>
 
 ### 3. 创建 MailComposer 实例
 
@@ -60,6 +73,12 @@ mail.compile().build((err, message) => {
 });
 ```
 
+如果未提供回调，`build()` 返回 Promise，解析为邮件的 Buffer：
+
+```js
+const message = await mail.compile().build();
+```
+
 ---
 
 ## 消息字段
@@ -67,7 +86,7 @@ mail.compile().build((err, message) => {
 MailComposer 接受与 Nodemailer [消息配置](/message/) 相同的消息选项。下表总结了最常用的字段。
 
 | 字段                   | 描述                                                                                                                                                                                                                        |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **from**               | 发件人电子邮件地址。可以是纯地址（`'sender@server.com'`）或包含显示名称（`'Sender Name <sender@server.com>'`）。详见 [地址格式](#地址格式)。                                                                             |
 | **sender**             | 出现在 _Sender:_ 头部的电子邮件地址。当发送消息的人与 _From:_ 所列作者不同，使用此字段。                                                                                                                                      |
 | **to**                 | 主要收件人。可用逗号分隔字符串或地址数组。                                                                                                                                                                                |
@@ -91,9 +110,12 @@ MailComposer 接受与 Nodemailer [消息配置](/message/) 相同的消息选�
 | **encoding**           | 文本部分使用的传输编码（例如 `quoted-printable` 或 `base64`）。                                                                                                                                                            |
 | **raw**                | 提供预构建的原始消息，替代 MailComposer 生成。当使用此选项时，必须手动设置头部和信封。具体见 [自定义源](/message/custom-source) 。                                                                                     |
 | **textEncoding**       | 强制文本部分使用的编码：`quoted-printable` 或 `base64`。若省略，则根据内容自动检测。                                                                                                                                       |
-| **disableUrlAccess**   | 设置为 `true` 时，如果消息部分尝试从 URL 拉取内容，MailComposer 会抛出错误。                                                                                                                                               |
-| **disableFileAccess**  | 设置为 `true` 时，如果消息部分尝试读取文件系统内容，MailComposer 会抛出错误。                                                                                                                                               |
+| **disableUrlAccess** | 设为 `true` 时，如果邮件尝试从 URL 获取任何内容，生成过程会以 `EURLACCESS` 失败，并通过流或 `build()` 回调传递错误。 |
+| **disableFileAccess** | 设为 `true` 时，如果邮件尝试从文件系统读取任何内容，生成过程会以 `EFILEACCESS` 失败，并通过流或 `build()` 回调传递错误。 |
 | **newline**            | 生成消息使用的换行符样式。有效值为 `\r\n`（CRLF）、`\n`（LF），若不设置则保留输入中的换行格式。                                                                                                                           |
+| **baseBoundary** | 生成唯一 MIME 边界时共用的基础字符串。默认使用随机十六进制字符串。 |
+| **boundaryPrefix** | MIME 边界字符串的自定义前缀。默认为 `'--_NmP'`。 |
+| **normalizeHeaderKey** | 每个邮件头都会调用 `normalizeHeaderKey(key, value)`。返回非空字符串可替换字段名，例如自定义字段名的大小写。 |
 
 所有文本内容均视为 UTF-8 编码。附件以二进制流方式传输。
 
@@ -104,19 +126,24 @@ MailComposer 接受与 Nodemailer [消息配置](/message/) 相同的消息选�
 每个附件通过对象定义，属性如下：
 
 | 属性                       | 描述                                                                                                                                                                                                                       |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **filename**               | 显示给收件人的文件名，支持 Unicode 字符。设为 `false` 可完全省略文件名。                                                                                                                                                     |
-| **cid**                    | 用于内嵌附件的 Content-ID（HTML 中用 `cid:` URL 引用）。设置后，附件自动使用 `contentDisposition: 'inline'` 并归入 `multipart/related` 部分。                                                                                |
+| **cid** | 内嵌附件的 Content-ID，可用于 HTML 中的 `cid:` URL。设置 **cid** 后，附件会被放入 `multipart/related` 部分。具有 **cid** 的图像附件（`image/*`）还会默认使用 `contentDisposition: 'inline'`。 |
 | **content**                | 附件内容，可为 `string`、`Buffer` 或可读流 `Stream`。                                                                                                                                                                     |
 | **encoding**               | 用于将字符串内容转为 Buffer 的编码方式，常用如 `base64`、`hex`。                                                                                                                                                           |
 | **path**                   | 以文件路径或 URL 流式读取内容，替代直接传入内容。支持本地文件路径、HTTP/HTTPS URL 和数据 URI，适合大型文件。                                                                                                              |
-| **contentType**            | 附件的 MIME 类型。未指定时会从文件名或路径自动检测。                                                                                                                                                                      |
-| **contentTransferEncoding**| 此附件的传输编码（如 `quoted-printable`、`base64` 等）。未指定时自动检测。                                                                                                                                                 |
+| **href** | 用于获取附件内容的 URL，也可通过 HTTP(S) **path** 提供地址。 |
+| **httpHeaders** | 获取 **href** 时发送的自定义 HTTP 请求头对象，例如 `{ authorization: "Bearer ..." }`。 |
+| **contentType** | 附件的 MIME 类型。未指定时根据 **filename**、**path** 或 **href** 自动检测，无法识别时回退为 `application/octet-stream`。 |
+| **contentTransferEncoding** | 附件的传输编码（`quoted-printable`、`base64`、`7bit`、`8bit`）。未指定时默认为 `base64`。`message/*` 附件的内容若为仅含 ASCII 的字符串或 Buffer，则使用 `7bit`，否则使用 `8bit`。设为 `false` 可根据内容自动检测编码。 |
 | **contentDisposition**     | 附件的呈现方式：`attachment`（默认，作为可下载文件）或 `inline`（内嵌于邮件正文中）。                                                                                                                                      |
 | **headers**                | 此 MIME 部分的附加头部，例如 `{ 'X-Custom-Header': 'value' }`。                                                                                                                                                           |
 | **raw**                    | 提供预构建的原始 MIME 内容，设置后忽略其他附件选项。可用 `string`、`Buffer`、`Stream` 或类似附件的对象。                                                                                                                |
 
 ### 示例
+
+<Tabs groupId="module-system">
+<TabItem value="cjs" label="CommonJS">
 
 ```js
 const fs = require("fs");
@@ -153,6 +180,48 @@ const mailOptions = {
   ],
 };
 ```
+
+</TabItem>
+<TabItem value="esm" label="ESM">
+
+```js
+import fs from "fs";
+
+const mailOptions = {
+  // ...other fields...
+  attachments: [
+    // Plain text string as attachment content
+    { filename: "hello.txt", content: "hello world!" },
+
+    // Binary Buffer as attachment content
+    { filename: "buffer.txt", content: Buffer.from("hello world!", "utf-8") },
+
+    // Stream content from a file on disk
+    { filename: "file.txt", path: "/path/to/file.txt" },
+
+    // Let filename and content type be inferred from the path
+    { path: "/path/to/logo.png" },
+
+    // Use a readable stream as the content source
+    { filename: "stream.txt", content: fs.createReadStream("file.txt") },
+
+    // Explicitly set the content type
+    { filename: "data.bin", content: "hello world!", contentType: "application/octet-stream" },
+
+    // Fetch attachment content from a remote URL
+    { filename: "license.txt", path: "https://raw.githubusercontent.com/nodemailer/nodemailer/master/LICENSE" },
+
+    // Decode a base64-encoded string into attachment content
+    { filename: "base64.txt", content: "aGVsbG8gd29ybGQh", encoding: "base64" },
+
+    // Use a data URI as the content source
+    { path: "data:text/plain;base64,aGVsbG8gd29ybGQ=" },
+  ],
+};
+```
+
+</TabItem>
+</Tabs>
 
 ---
 
@@ -209,18 +278,20 @@ recipient@example.com
 }
 ```
 
-国际化域名（IDN）会自动转换为 ASCII 兼容编码（punycode）：
+用户名（`@` 前的部分）仅含 ASCII 时，国际化域名（IDN）会自动转换为与 ASCII 兼容的 Punycode 编码：
 
 ```
-"Андрис" <андрис@уайлддак.орг>
-// 域名转换为 punycode：андрис@xn--80aalaxjd5d.xn--c1avg
+"Andris" <andris@уайлддак.орг>
+// Domain converts to punycode: andris@xn--80aalaxjd5d.xn--c1avg
 ```
 
-注意，非 ASCII 用户名部分（@ 前）需要接收服务器支持 SMTPUTF8 扩展。
+如果用户名包含非 ASCII 字符，整个地址便需要接收服务器支持 SMTPUTF8，因此域名保留为 UTF-8，不转换为 Punycode。
 
 ---
 
-## SMTP 信封
+<a id="smtp-信封"></a>
+
+## SMTP 信封 {#smtp-envelope}
 
 默认情况下，SMTP 信封（邮件服务器实际使用的路由信息）从邮件头地址中推断得出。如果需要不同的信封地址，比如实现 VERP（Variable Envelope Return Path）或使用空返回路径，则可以显式指定：
 
@@ -236,7 +307,7 @@ const mailOptions = {
 ```
 
 :::note
-部分传输插件（如 AWS SES）会忽略 `envelope` 选项，改用头部地址。
+并非所有传输方式都会遵循所有信封设置。例如 AWS SES 传输使用 _From:_ 邮件头作为 SES `FromEmailAddress`，必要时回退到 `envelope.from`，信封收件人则用作 SES `Destination`。
 :::
 
 ---
@@ -284,4 +355,12 @@ mail.build((err, message) => {
 
 ## 许可证
 
-[MIT](https://github.com/nodemailer/nodemailer/blob/master/LICENSE)
+[MIT-0](https://github.com/nodemailer/nodemailer/blob/master/LICENSE)
+
+## 另请参阅
+
+- [邮件配置](/message/)介绍了 Mailcomposer 接收的邮件对象，它与 `sendMail()` 的参数相同。
+- [自定义源](/message/custom-source)介绍了如何发送自行构建的邮件。
+- [流传输](/transports/stream)介绍了如何通过传输器取回生成的同一封邮件。
+- [MailParser](/extras/mailparser) 可执行反向操作，从原始邮件解析出结构化对象。
+- [附件](/message/attachments)列出了 Mailcomposer 支持的附件格式。

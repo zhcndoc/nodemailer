@@ -1,6 +1,6 @@
 ---
 title: SES 传输
-sidebar_position: 29
+sidebar_position: 1
 description: 使用官方 AWS SDK v3 通过 Amazon SES 发送邮件。
 ---
 
@@ -15,7 +15,12 @@ AWS SES SDK 不包括在 Nodemailer 中，因此你需要单独安装：
 npm install @aws-sdk/client-sesv2
 ```
 
-## 快速开始
+<a id="快速开始"></a>
+
+## 快速开始 {#quick-start}
+
+<Tabs groupId="module-system">
+<TabItem value="cjs" label="CommonJS">
 
 ```javascript
 const nodemailer = require("nodemailer");
@@ -48,6 +53,43 @@ console.log(info.envelope); // { from: "sender@example.com", to: ["recipient@exa
 console.log(info.messageId); // SES 消息 ID
 ```
 
+</TabItem>
+<TabItem value="esm" label="ESM">
+
+```javascript
+import nodemailer from "nodemailer";
+import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
+
+// 1. Create an AWS SES client
+//    If you omit credentials, the SDK uses the default credential chain
+//    (environment variables, shared credentials file, IAM role, etc.)
+const sesClient = new SESv2Client({ region: "us-east-1" });
+
+// 2. Create a Nodemailer transport configured to use SES
+const transporter = nodemailer.createTransport({
+  SES: { sesClient, SendEmailCommand },
+});
+
+// 3. Send the message
+const info = await transporter.sendMail({
+  from: "sender@example.com",
+  to: "recipient@example.com",
+  subject: "Hello from Nodemailer + SES",
+  text: "I hope this message gets sent!",
+  // You can pass additional SES-specific options under the `ses` key:
+  ses: {
+    ConfigurationSetName: "my-config-set",
+    EmailTags: [{ Name: "tag_name", Value: "tag_value" }],
+  },
+});
+
+console.log(info.envelope); // { from: "sender@example.com", to: ["recipient@example.com"] }
+console.log(info.messageId); // The SES Message ID
+```
+
+</TabItem>
+</Tabs>
+
 :::tip
 如果你喜欢，也可以使用回调风格：`transporter.sendMail(mailOptions, callback)`。
 :::
@@ -57,7 +99,7 @@ console.log(info.messageId); // SES 消息 ID
 调用 `createTransport()` 时，传入一个带有 `SES` 属性的对象。该 `SES` 对象必须包含以下 **必填** 键：
 
 | 键                  | 类型                 | 描述                                                           |
-| ------------------- | -------------------- | -------------------------------------------------------------- |
+| ------------------ | ------------------ | ------------------------------------------------------------- |
 | `sesClient`         | `SESv2Client`        | 一个已初始化的 AWS SDK v3 SES 客户端实例                        |
 | `SendEmailCommand`  | `SendEmailCommand`   | 来自 **@aws-sdk/client-sesv2** 的 `SendEmailCommand` 类        |
 
@@ -83,7 +125,7 @@ const transporter = nodemailer.createTransport({
 邮件发送成功时，Promise 会解析（或回调会收到）一个包含以下属性的对象：
 
 | 属性         | 描述                                                                                      |
-| ------------ | ----------------------------------------------------------------------------------------- |
+| ----------- | -------------------------------------------------------------------------------------------------- |
 | `envelope`   | 一个对象，包含表示邮件信封的 `from`（字符串）和 `to`（字符串数组）                        |
 | `messageId`  | SES 返回的消息 ID，格式为标准的 Message-ID 头部值                                         |
 | `response`   | SES 返回的原始消息 ID 字符串（不含尖括号或域名后缀）                                     |
@@ -121,11 +163,11 @@ const transporter = nodemailer.createTransport({
 
 ## 故障排除
 
-### “User is not authorized to perform: ses:SendRawEmail”
+### "User is not authorized to perform: ses:SendEmail"
 
 此错误表示你的 AWS 凭据缺少所需权限。请按以下方法解决：
 
-1. 确认与你凭据相关联的 IAM 用户或角色拥有 **ses:SendRawEmail** 权限。请参阅下面的[最小 IAM 策略示例](#example-2)。
+1. 检查凭据关联的 IAM 用户或角色是否授予 **ses:SendEmail**，参见下方的[最小 IAM 策略示例](#example-2)。
 2. 确保你的 **From** 地址（或整个域）已在 [SES 控制台](https://console.aws.amazon.com/ses/) 中完成验证。SES 要求发件人必须先验证。
 3. 如果你的 SES 账户仍处于沙箱模式，还必须验证每个收件人地址。申请生产访问可以移除此限制。
 4. 极少数情况下，包含特殊字符的 AWS 访问密钥会导致认证失败。如其他均正常，请尝试重新生成访问密钥。
@@ -137,6 +179,10 @@ AWS SES SDK 未与 Nodemailer 捆绑。你需要单独安装：
 ```bash
 npm install @aws-sdk/client-sesv2
 ```
+
+### "Using legacy SES configuration, expecting @aws-sdk/client-sesv2"
+
+Nodemailer 7 及更高版本不再接受 Nodemailer 6 风格的 `SES: { ses, aws }` 配置。`createTransport()` 检测到旧格式时会以该消息抛出 `ECONFIG`。可按上文[快速入门](#quick-start)所示，改为使用 `@aws-sdk/client-sesv2` 和 `SES: { sesClient, SendEmailCommand }` 配置格式。
 
 ### 在 SES 中使用 verify() 方法
 
@@ -153,6 +199,9 @@ console.log("SES 配置有效:", isValid);
 ### 1. 发送邮件 {#example-1}
 
 此示例展示如何使用回调风格发送邮件，适合不使用 async/await 的场景：
+
+<Tabs groupId="module-system">
+<TabItem value="cjs" label="CommonJS">
 
 ```javascript
 const nodemailer = require("nodemailer");
@@ -190,9 +239,51 @@ transporter.sendMail(
 );
 ```
 
+</TabItem>
+<TabItem value="esm" label="ESM">
+
+```javascript
+import nodemailer from "nodemailer";
+import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
+
+// Create the SES client using the AWS_REGION environment variable
+const sesClient = new SESv2Client({ region: process.env.AWS_REGION });
+
+// Create the Nodemailer transport
+const transporter = nodemailer.createTransport({
+  SES: { sesClient, SendEmailCommand },
+});
+
+// Send the email
+transporter.sendMail(
+  {
+    from: "sender@example.com",
+    to: ["recipient@example.com"],
+    subject: "Message via SES transport",
+    text: "I hope this message gets sent!",
+    ses: {
+      // Add tags for tracking and analytics
+      EmailTags: [{ Name: "tag_name", Value: "tag_value" }],
+    },
+  },
+  (err, info) => {
+    if (err) {
+      console.error("Failed to send email:", err);
+      return;
+    }
+    console.log("Email sent successfully!");
+    console.log("Envelope:", info.envelope);
+    console.log("Message ID:", info.messageId);
+  }
+);
+```
+
+</TabItem>
+</Tabs>
+
 ### 2. 最小 IAM 策略 {#example-2}
 
-你的 AWS IAM 用户或角色需要调用 `ses:SendRawEmail` 的权限。以下是所需的最小 IAM 策略示例：
+此传输调用 SES API v2 的 [`SendEmail`](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_SendEmail.html) 操作，因此 IAM 用户或角色需要 `ses:SendEmail` 权限：
 
 ```json
 {
@@ -200,11 +291,34 @@ transporter.sendMail(
   "Statement": [
     {
       "Effect": "Allow",
-      "Action": "ses:SendRawEmail",
+      "Action": "ses:SendEmail",
       "Resource": "*"
     }
   ]
 }
 ```
 
-对于生产环境，建议将 `Resource` 限制为特定已验证身份，而非使用通配符 `"*"`。
+如果同一凭据也用于生成 SES SMTP 凭据，通过 [SMTP 传输](../smtp/)及 `SES-*` [服务预设](/smtp/well-known-services)投递，还需要 `ses:SendRawEmail`，因为 SMTP 接口使用该操作进行授权。AWS 的[邮件发送策略示例](https://docs.aws.amazon.com/ses/latest/dg/control-user-access.html)同时授予了这两项权限：
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["ses:SendEmail", "ses:SendRawEmail"],
+      "Resource": "*"
+    }
+  ]
+}
+```
+
+在生产环境中，可将 `Resource` 限制为已验证的特定身份，避免使用 `"*"`。也可以通过 `ses:FromAddress` 和 `ses:Recipients` 条件键限制发件人和收件人。
+
+## 另请参阅
+
+- [传输方式](/transports/)介绍了其他投递机制及适用场景。
+- [常用服务](/smtp/well-known-services)列出了 SES SMTP 端点，可作为 AWS SDK 的替代方案。
+- [邮件配置](/message/)描述了该传输所处理的邮件对象。
+- [DKIM](/dkim/)介绍了如何在邮件交给 SES 前签名。
+- [错误参考](/errors)解释了 `ESES` 及 AWS SDK 错误的传递方式。

@@ -1,5 +1,6 @@
 const lightCodeTheme = require("prism-react-renderer").themes.github;
 const darkCodeTheme = require("prism-react-renderer").themes.dracula;
+const rehypeNofollowExternal = require("./src/plugins/rehype-nofollow-external");
 
 export default {
   title: "Nodemailer 中文文档",
@@ -37,7 +38,13 @@ export default {
     [
       "@docusaurus/preset-classic",
       {
-        docs: { path: "docs", routeBasePath: "/", sidebarPath: "sidebars.js" },
+        docs: {
+          path: "docs",
+          routeBasePath: "/",
+          sidebarPath: "sidebars.js",
+          // Outbound links get rel="nofollow"; our own properties are exempt.
+          rehypePlugins: [rehypeNofollowExternal],
+        },
         blog: false,
         pages: false,
       },
@@ -51,7 +58,19 @@ export default {
         redirects: [
           {
             to: "/",
-            from: ["/about"],
+            from: ["/about", "/usage"],
+          },
+          {
+            to: "/guides/using-gmail",
+            from: ["/usage/using-gmail"],
+          },
+          {
+            to: "/guides/testing-with-ethereal",
+            from: ["/usage/testing-with-ethereal", "/smtp/testing"],
+          },
+          {
+            to: "/message/dsn",
+            from: ["/smtp/dsn"],
           },
         ],
       },
@@ -59,12 +78,8 @@ export default {
   ],
 
   scripts: [
-    // {
-    //   src: "https://plausible.emailengine.dev/js/script.js",
-    //   defer: true,
-    // },
     {
-      src: 'https://www.zhcndoc.com/js/common.js',
+      src: "https://www.zhcndoc.com/js/common.js",
       async: true,
     },
   ],
@@ -110,7 +125,7 @@ export default {
     footer: {
       style: "dark",
 
-      copyright: `<a target="_blank" style="text-decoration: none;" href="https://www.zhcndoc.com">简中文档</a>｜<a rel="nofollow" target="_blank" style="text-decoration: none;" href="https://beian.miit.gov.cn">沪ICP备2024070610号-3</a>`,
+      copyright: `版权所有 © 2010–${new Date().getFullYear()} Andris Reinman。由 <a href="https://emailengine.app/?utm_source=nodemailer.com&utm_medium=footer&utm_campaign=oss-docs" class="footer__link-item">EmailEngine</a> 提供支持。<br /><a target="_blank" style="text-decoration: none;" href="https://www.zhcndoc.com">简中文档</a>｜<a rel="nofollow" target="_blank" style="text-decoration: none;" href="https://beian.miit.gov.cn">沪ICP备2024070610号-3</a>`,
     },
     prism: {
       theme: lightCodeTheme,

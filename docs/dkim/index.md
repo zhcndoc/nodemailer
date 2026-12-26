@@ -1,6 +1,6 @@
 ---
 title: DKIM
-sidebar_position: 7
+sidebar_position: 5
 description: 为发出的邮件添加加密的 DKIM 签名以验证域名。
 ---
 
@@ -24,31 +24,45 @@ Nodemailer 可以使用一个或多个 DKIM 密钥为邮件签名，**无需**�
 ### DKIM 选项
 
 | 选项               | 类型                                               | 默认值             | 描述                                                                                                                                                       |
-| ------------------ | ------------------------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ------------------ | ------------------------------------------------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `domainName`       | `string`（必填）                                  | -                  | 要签名的域名。此值显示在 DKIM 签名头部的 `d=` 标签中。                                                                                                   |
 | `keySelector`      | `string`（必填）                                  | -                  | 您的 DKIM 密钥的 DNS 选择器。用于 DNS TXT 记录查询路径的一部分：`<selector>._domainkey.<domain>`。                                                       |
 | `privateKey`       | `string \| Buffer`（必填）                        | -                  | 您的 PEM 格式私钥。必须与 DNS TXT 记录中发布的公钥对应。                                                                                                 |
 | `keys`             | `Array< {domainName, keySelector, privateKey} >` | -                  | 用于多密钥签名的密钥对象数组（适用于密钥轮换或为多个子域签名）。设置该项时，上面单密钥的字段会被忽略。                                                  |
 | `hashAlgo`         | `'sha256' \| 'sha1'`                             | `'sha256'`         | 用于正文哈希的哈希算法。除非有特定需求，一般使用 `sha256`。                                                                                            |
-| `headerFieldNames` | `string`                                         | RFC 4871 默认值    | 以冒号分隔的需包含在签名中的邮件头字段列表（例如 `from:to:subject`）。默认情况下，Nodemailer 签名 RFC 4871 推荐的标准邮件头。                           |
+| `headerFieldNames` | `string` | RFC 4871 的默认值 | 以冒号分隔的邮件头字段名列表，例如 `from:to:subject`。Nodemailer 默认签署 RFC 4871 推荐的标准邮件头。重复列出字段名可对该字段[超额签名](#over-signing-headers)。 |
 | `skipFields`       | `string`                                         | -                  | 以冒号分隔的需**排除**在签名之外的邮件头字段列表。当您的邮件服务提供商在签名后修改某些头部字段时使用（例如 `message-id:date`）。                       |
 | `cacheDir`         | `string \| false`                                | `false`            | 处理大邮件时用于临时文件的目录路径。设置为 `false` 可完全禁用磁盘缓存。                                                                                |
-| `cacheTreshold`    | `number`                                         | `2097152`（2 MB） | 在切换至磁盘缓存前，内存中保留的字节数。仅当 `cacheDir` 设置为有效路径时生效。                                                                         |
+| `cacheTreshold` | `number` | `10485760`（10 MB） | 切换到磁盘缓存前允许保存在内存中的字节数。仅在 `cacheDir` 设为有效路径时适用。Nodemailer 10 之前默认为 2 MB。 |
 
 :::warning
-选项 `cacheTreshold` 的拼写故意写为“treshold”（带有 "o" 而非 "e"），以保证与旧版本 Nodemailer 的向后兼容性。
+为兼容旧版 Nodemailer，选项 `cacheTreshold` 保留了历史拼写，Threshold 少写了一个字母 h。
 :::
 
 ---
 
 ## 使用示例
 
-以下示例使用 CommonJS 语法，需 **Node.js v6** 或更高版本：
+以下两个示例均使用这组配置：
+
+<Tabs groupId="module-system">
+<TabItem value="cjs" label="CommonJS">
 
 ```javascript
 const nodemailer = require("nodemailer");
 const fs = require("fs");
 ```
+
+</TabItem>
+<TabItem value="esm" label="ESM">
+
+```javascript
+import nodemailer from "nodemailer";
+import fs from "fs";
+```
+
+</TabItem>
+</Tabs>
 
 ### 1. 对每封邮件签名
 
@@ -166,6 +180,26 @@ const transporter = nodemailer.createTransport({
 });
 ```
 
+### 6. 超额签名邮件头 {#over-signing-headers}
+
+例如，一封已经签名的邮件可能仍能通过 DKIM 验证，即便传输途中多了一个 `Subject` 或此前没有的 `Cc`。要让验证对这类变更敏感，可在 `headerFieldNames` 中多次列出该邮件头字段名。这样，再增加同名邮件头将使签名失效（[RFC 6376 第 8.15 节](https://www.rfc-editor.org/rfc/rfc6376#section-8.15)）。
+
+```javascript
+const transporter = nodemailer.createTransport({
+  host: "smtp.example.com",
+  port: 465,
+  secure: true,
+  dkim: {
+    domainName: "example.com",
+    keySelector: "2017",
+    privateKey: fs.readFileSync("./dkim.pem", "utf8"),
+    headerFieldNames: "From:From:To:To:Cc:Cc:Subject:Subject:Date:Message-ID",
+  },
+});
+```
+
+签名中同名字段出现的次数，取配置中列出的次数和该邮件实际包含的次数两者中的较大值。如果转发服务或邮件列表需要添加某个字段，请避免重复列出它。`headerFieldNames` 会替换默认列表，因此请列出所有要签署的邮件头。该功能需要 Nodemailer 11.2.0 或更高版本。
+
 ---
 
 ## 故障排查
@@ -173,3 +207,11 @@ const transporter = nodemailer.createTransport({
 - **签名验证失败** —— 确认您的公钥已正确发布于 DNS 的 `<keySelector>._domainkey.<domainName>` 处。还要检查 TXT 记录**每条字符串不超过 255 个字符**（部分 DNS 服务商会错误地拆分或截断过长记录）。
 - **邮件头不匹配错误** —— 如果接收服务器报告签名头部不匹配，可将出错的头部添加到 `skipFields`，或确保发送基础设施在签名后不修改邮件头。
 - **需要更多帮助？** 使用在线工具测试您的 DKIM 配置，例如 [dkimvalidator.com](https://dkimvalidator.com) 或 [mail-tester.com](https://www.mail-tester.com)。这些服务会发送测试邮件并提供您 DKIM 设置的详细反馈。
+
+## 另请参阅
+
+- [邮件配置](/message/)说明了 `dkim` 选项与其他邮件字段的关系。
+- [SMTP 传输](/smtp/)介绍了如何在传输器上统一设置签名密钥。
+- [自定义源](/message/custom-source)介绍了提供自己的 RFC 822 源时签名的行为。
+- [创建插件](/plugins/create)说明了 DKIM 签名所使用的流处理阶段。
+- [错误参考](/errors)列出了签名失败时报告的内容。

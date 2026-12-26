@@ -1,6 +1,7 @@
 ---
 title: 错误参考
-sidebar_position: 11
+sidebar_position: 9
+description: Nodemailer 的错误代码、触发条件和处理方法。
 ---
 
 本页面记录了 Nodemailer 及相关包可能产生的所有错误代码和错误类型。理解这些错误将帮助您诊断问题并在应用中实现恰当的错误处理。
@@ -10,12 +11,15 @@ sidebar_position: 11
 当 Nodemailer 遇到错误时，会创建一个带有附加属性的 Error 对象，以提供错误发生的上下文信息。
 
 | 属性           | 类型       | 描述                                                                                              |
-| -------------- | ---------- | ------------------------------------------------------------------------------------------------- |
+| -------------- | -------- | ---------------------------------------------------------------------------------------------------- |
 | `message`      | `string`   | 人类可读的错误描述。                                                                                 |
 | `code`         | `string`   | 用于标识错误类型的错误代码（比如 `ECONNECTION` 或 `EAUTH`）。                                      |
 | `command`      | `string`   | 出错时执行的 SMTP 命令（如 `CONN`、`AUTH LOGIN`）。                                                |
 | `response`     | `string`   | SMTP 服务器返回的原始响应字符串（如果可用）。                                                        |
 | `responseCode` | `number`   | SMTP 服务器返回的数字响应码（如认证失败时的 `535`）。                                              |
+| `permanent` | `boolean` | 每个带 `responseCode` 的错误都根据响应类别设置此属性。服务器永久拒绝（除 `503` 外的 `5xx` 响应）时为 `true`。若同一封邮件以后可能被接受（`4xx`、`503` 或意外的 `2xx` 或 `3xx` 响应），则为 `false`。未收到服务器响应时不设置，参见[永久失败与暂时失败](#permanent-and-transient-failures)。 |
+| `originalCode` | `string` | 被 Nodemailer 替换为自身错误代码的系统错误代码，例如 `ESOCKET` 错误原来的 `ECONNREFUSED`。 |
+| `timeoutType` | `string` | `ETIMEDOUT` 错误中超时的等待阶段，可为 `CONNECT_TIMEOUT`、`GREETING_TIMEOUT`、`UPGRADE_TIMEOUT` 或 `SOCKET_TIMEOUT`。 |
 
 示例错误对象：
 
@@ -36,7 +40,7 @@ Nodemailer 使用特定错误代码来分类不同类型的失败。这些代码
 ### 快速参考
 
 | 代码          | 分类          | 描述                               |
-| ------------- | ------------- | ---------------------------------- |
+| ---- | -------- | ----------- |
 | `ECONNECTION` | 连接          | 连接意外关闭                       |
 | `ETIMEDOUT`   | 连接          | 连接或操作超时                     |
 | `EDNS`        | 连接          | DNS 解析失败                      |
@@ -47,7 +51,10 @@ Nodemailer 使用特定错误代码来分类不同类型的失败。这些代码
 | `ENOAUTH`     | 认证          | 未提供认证                       |
 | `EOAUTH2`     | 认证          | OAuth2 令牌错误                  |
 | `EENVELOPE`   | 邮件信封       | 无效的邮件信封                   |
+| `EMAXRECIPIENTS` | 信封 | 收件人数量超过 maxRecipients |
 | `EMESSAGE`    | 消息          | 消息投递错误                    |
+| `EABORT` | 邮件 | 发送已通过 `signal` 取消 |
+| `EOTP` | 邮件 | `otp` 邮件属性无效 |
 | `ESTREAM`     | 流            | 流处理错误                      |
 | `EPROTOCOL`   | 协议          | SMTP 服务器响应无效             |
 | `EMAXLIMIT`   | 连接池         | 连接池资源限制达到               |
@@ -58,6 +65,7 @@ Nodemailer 使用特定错误代码来分类不同类型的失败。这些代码
 | `EFETCH`      | 内容          | HTTP 获取错误                  |
 | `ESENDMAIL`   | 传输          | sendmail 命令错误              |
 | `ESES`        | 传输          | AWS SES 错误                  |
+| `ERR_ACCESS_DENIED` | 运行时 | 操作被 Node.js 权限模型拒绝 |
 
 ### 连接错误
 
@@ -68,7 +76,7 @@ Nodemailer 使用特定错误代码来分类不同类型的失败。这些代码
 - 无法建立与 SMTP 服务器的连接
 - 连接在事务期间意外关闭
 - 服务器终止了连接（响应码 421）
-- 套接字出现错误
+- 创建套接字失败，运行时的套接字错误则报告为 `ESOCKET`
 
 **常见原因：**
 - 主机名或端口配置错误
@@ -86,9 +94,10 @@ Nodemailer 使用特定错误代码来分类不同类型的失败。这些代码
 
 操作超时。可能出现的场景有：
 
-- 连接超时：未在允许时间内建立 TCP 连接
-- 问候超时：连接建立后服务器未发送欢迎问候
-- 套接字超时：连接长时间无活动
+- 连接超时（`timeoutType: 'CONNECT_TIMEOUT'`）。从 DNS 查询、可能的代理握手到建立 TCP 和 TLS 连接，整个流程耗时超过了 `connectionTimeout`
+- 问候超时（`timeoutType: 'GREETING_TIMEOUT'`）。服务器没能在 `greetingTimeout` 或 `connectionTimeout` 的剩余时限内发送问候消息
+- 升级超时（`timeoutType: 'UPGRADE_TIMEOUT'`）。STARTTLS 握手超出了同样的时限
+- 套接字超时（`timeoutType: 'SOCKET_TIMEOUT'`）。连接长时间没有活动
 
 **默认超时值：**
 - 连接超时：2 分钟（120000 毫秒）
@@ -252,27 +261,28 @@ const transporter = nodemailer.createTransport({
 
 **常见原因：**
 - 无收件人（`to`、`cc` 和 `bcc` 都为空）
-- 发件人地址格式无效
-- 收件人地址格式无效
+- 发件人[地址无效](/message/addresses#addresses-that-are-not-valid)
+- 所有收件人地址均无效
 - 服务器拒绝所有收件人
 - 服务器拒绝发件人地址
-- 服务器不支持 SMTPUTF8，使用了国际化邮箱地址
+- 已使用 SMTPUTF8，服务器仍拒绝国际化地址
 
 **错误场景：**
 - `No recipients defined` - 信封无有效收件人
-- `Invalid sender` - 发件人地址含非法字符
-- `Invalid recipient` - 收件人地址含非法字符
+- `Invalid sender` 表示 `from` 不是有效的地址，邮件不会发送
+- `Invalid recipient` 表示某个收件人地址无效。错误记录在 `info.rejectedErrors` 中，邮件仍会发给其他收件人
+- `Can't send mail - none of the recipients is a valid address` 表示提供了收件人，但没有可用的地址
 - `Can't send mail - all recipients were rejected` - 所有收件人被服务器拒绝
 - `Mail command failed` - 服务器拒绝发件人地址
 - `Recipient command failed` - 服务器拒绝某个收件人地址
 - `Data command failed` - 服务器拒绝 DATA 命令
-- `Internationalized mailbox name not allowed` - 未支持 SMTPUTF8 而使用了 Unicode 地址
+- `Internationalized mailbox name not allowed` 表示对含 Unicode 的地址使用了 SMTPUTF8，但服务器仍拒绝该地址，发件人对应响应码 550，收件人对应 553
 
 **排查建议：**
 - 确保至少指定一个收件人
-- 验证邮件地址中不包含 `<`、`>` 和换行等非法字符
+- 请检查错误消息中引用的值。地址后不能有多余文本，前面不能再接另一个地址，域名中不能有空格
 - 查看服务器日志了解地址为何被拒绝
-- 对被拒绝的收件人，检查错误对象中的 `rejected` 和 `rejectedErrors` 数组
+- 对于被拒绝的收件人，请检查错误的 `rejected` 和 `rejectedErrors` 数组，只有所有收件人都被拒绝时才会提供这两个数组。带 `command: 'API'` 的错误由 Nodemailer 在向服务器发送内容之前生成
 
 ```javascript
 try {
@@ -281,6 +291,30 @@ try {
   if (err.code === 'EENVELOPE') {
     console.log('被拒绝的收件人:', err.rejected);
     console.log('拒绝详情:', err.rejectedErrors);
+  }
+}
+```
+
+#### EMAXRECIPIENTS
+
+邮件的收件人数量超过了 `maxRecipients` 的限制，无效的地址也会计入。检查发生在信封生成后、邮件交给传输器之前，因此不会发送任何内容。
+
+`to`、`cc` 和 `bcc` 中的收件人会合并去重后计数。默认上限为 `100000`，可在单封邮件或传输器上设置。`0` 表示取消限制。参见 [maxRecipients](/message/#security-options)。
+
+**错误场景：**
+- `Message has N recipients, which is over the M allowed by maxRecipients`
+
+**排查建议：**
+- 将收件人列表拆分成多封邮件，这也符合多数服务商的预期。RFC 5321 只要求服务器接受每封邮件最多 100 个收件人。
+- 若确实需要发送给较多收件人，可提高 `maxRecipients`，或将其设为 `0` 取消限制。
+- 如果数量超出预期，请检查同一地址是否出现在多个字段中，并留意 `bcc` 的收件人也会计入。
+
+```javascript
+try {
+  await transporter.sendMail({ ...message, maxRecipients: 500 });
+} catch (err) {
+  if (err.code === 'EMAXRECIPIENTS') {
+    console.error('Recipient list too large:', err.message);
   }
 }
 ```
@@ -302,6 +336,31 @@ try {
 - 检查消息大小是否超出服务器 SIZE 限制
 - 审查消息内容是否符合服务器策略
 
+#### EOTP
+
+邮件属性 [`otp`](/message/#header-options) 无法转换成 `OTP-Token` 邮件头。检查发生在生成邮件时，因此不会发送任何内容。
+
+**错误场景：**
+- `The otp code must be a non-empty string of printable ASCII characters`
+- `The otp origin must be an absolute https URL`
+- `The otp origin must be an https URL, or an http URL on a loopback host`
+
+**排查建议：**
+- 请用字符串传入验证码以保留前导零。
+- 传入的来源应包含协议，且不应包含用户名或密码，例如 `https://example.com`，而非 `example.com`。
+- `http:` 仅适用于在 `localhost` 或回环地址上进行本地开发。
+
+#### EABORT
+
+邮件选项中的 [`signal`](/guides/cancelling-a-send) 已中止，因此发送被取消。错误名为 `AbortError`，其 `cause` 是信号的 `reason`。此功能从 v10.5.0 开始提供。
+
+**错误场景：**
+- `Message sending aborted`
+
+**排查建议：**
+- 查看 `err.cause` 可了解信号中止的原因，例如 `AbortSignal.timeout()` 产生的 `TimeoutError`。
+- 请勿自动重发邮件。如果在发送邮件数据或等待服务器最终响应时中止，服务器仍可能已接收邮件。重发可能会造成重复投递。
+
 ### 流错误
 
 #### ESTREAM
@@ -310,6 +369,8 @@ try {
 
 **常见原因：**
 - 源流发生了错误
+- Nodemailer 读取内容流前，该流已被读完或销毁。每个流只能用于一封邮件
+- 内容流还未结束便被销毁
 - 使用文件路径附件时文件不存在
 - 获取 URL 内容时网络错误
 
@@ -326,7 +387,7 @@ try {
 
 **常见原因：**
 - 无效的问候响应（未以 220 开头）
-- 无效的 EHLO/HELO 响应
+- HELO 响应无效，LMTP 对应 LHLO。EHLO 失败时会回退到 HELO，或产生 `ECONNECTION`
 - 命令响应异常
 - 目标非 SMTP 服务器
 
@@ -339,17 +400,12 @@ try {
 
 #### EMAXLIMIT
 
-连接池已达到最大连接数或发送重试限制。
-
-**常见原因：**
-- 所有连接池连接均处于繁忙
-- 连接失败后达到最大重试数
-- 连接池耗尽
+池中的连接达到 `maxMessages` 上限（默认为 100），以 `Resource exhausted` 消息关闭。连接池通常会自行处理，用新连接替换它。
 
 **排查建议：**
-- 提高连接池配置中 `maxConnections`
-- 降低发送消息速率
-- 检查连接泄漏（连接未及时释放）
+- 如果连接回收过于频繁，可在连接池配置中提高 `maxMessages`
+
+`Reached maximum number of retries after connection was closed` 失败由连接池选项 `maxRequeues` 控制，返回普通的 `Error`，不带错误代码。
 
 ### 配置错误
 
@@ -360,6 +416,7 @@ try {
 **常见原因：**
 - 使用旧版 SES 配置格式（v7.0.0 之前）
 - 传输参数错误
+- 邮件选项 `signal` 不是 `AbortSignal`（`The signal option must be an AbortSignal`）
 
 **排查建议：**
 - 更新配置为当前 API 格式
@@ -442,14 +499,20 @@ const message = {
 
 **常见原因：**
 - 请求 URL 时网络错误
-- HTTP 请求超时
+- HTTP 请求超时，或响应超过 64 MB，参见[限制](/message/attachments#what-the-built-in-http-client-is-for)
 - 服务器返回无效状态码
-- 重定向次数超过限制
+- 重定向超过 5 次，或重定向到非 HTTP(S) URL
+- 自 v11.1.0 起，阻止从 `https:` 到 `http:` 的重定向
+- 自 v11.0.2 起，阻止 OAuth2 令牌端点的所有重定向
+- `https:` URL 的 TLS 证书验证失败，例如证书自签名、过期或主机名不匹配
 
 **排查建议：**
 - 确认 URL 可访问
 - 检查网络连接情况
 - 确保服务器返回成功状态码
+- 如果内部主机使用私有 CA，请通过附件的 [`tls` 选项](/message/attachments#fetching-over-https)信任该 CA，并保持验证开启
+
+错误带 `sourceUrl` 属性，标识失败的 URL。邮件有多个远程附件时，可据此定位问题。自 v11.1.0 起，此属性及错误消息会省略用户名、密码和查询字符串，以免凭据和签名 URL 写入日志。
 
 ### TLS 扩展错误
 
@@ -460,6 +523,7 @@ const message = {
 **发生情况：**
 - 消息选项中设置了 `requireTLSExtensionEnabled: true`
 - SMTP 服务器未广播 REQUIRETLS 功能
+- 连接未使用 TLS 加密（错误为 `REQUIRETLS can only be used over TLS connections (RFC 8689)`）。只有在已加密的连接上才能请求使用 REQUIRETLS
 
 **排查建议：**
 - 检查 SMTP 服务器是否支持 RFC 8689 REQUIRETLS
@@ -483,10 +547,9 @@ const message = {
 sendmail 传输过程发生错误。
 
 **常见原因：**
-- 找不到 sendmail 可执行文件（退出码 127）
-- sendmail 进程异常退出
+- Sendmail 进程以非零状态码退出，状态码 127 通常表示被调用的包装脚本找不到 sendmail
 - 信封地址无效（以 `-` 开头，存在安全风险）
-- 无法启动 sendmail 进程
+- 创建子进程时未返回进程句柄（`sendmail was not found`）。若找不到可执行文件，通常会返回 `spawn ... ENOENT` 系统错误，不带 `ESENDMAIL` 代码
 
 **排查建议：**
 - 确认 sendmail 已安装且在系统 PATH 中
@@ -502,7 +565,24 @@ const transporter = nodemailer.createTransport({
 
 #### ESES
 
-AWS SES 传输发生错误。通常是 AWS SDK 返回的错误。
+为 AWS SES 传输错误保留。SES 传输直接传递 AWS SDK 返回的原始错误，应查阅 `err.name` 或 `err.Code` 中的 AWS 错误标识符，而不是 `err.code`。
+
+### 运行时权限错误
+
+#### ERR_ACCESS_DENIED
+
+[Node.js 权限模型](/guides/node-permission-model)拒绝了操作。Nodemailer 保留 Node.js 设置的错误代码，不使用失败阶段对应的 `EDNS`、`ESOCKET`、`EFETCH` 或 `ESTREAM`，从而区分授权缺失和网络或文件故障。
+
+**常见原因：**
+- 在 Node.js 25 或更高版本上启用 `--permission` 时，进程未获 `--allow-net` 授权，但 Nodemailer 尝试连接 SMTP 服务器或请求 URL
+- 通过 `path` 从文件加载附件或其他内容时，`--allow-fs-read` 未涵盖该文件
+- 使用 sendmail 传输时没有 `--allow-child-process` 授权
+
+**排查建议：**
+- 查看 `err.message`，其中会说明缺少哪个授权选项
+- 按照[权限模型指南](/guides/node-permission-model#permissions)为所用功能授予相应权限
+
+Nodemailer 10.0.16 及更早版本使用失败阶段的错误代码，错误消息同样包含 `ERR_ACCESS_DENIED`。
 
 ## SMTP 响应代码
 
@@ -511,7 +591,7 @@ AWS SES 传输发生错误。通常是 AWS SDK 返回的错误。
 ### 成功码（2xx）
 
 | 代码  | 含义                            |
-| ----- | ------------------------------- |
+| ---- | --------------------------------------------- |
 | 220   | 服务就绪                       |
 | 221   | 服务关闭传输通道               |
 | 235   | 认证成功                      |
@@ -525,7 +605,7 @@ AWS SES 传输发生错误。通常是 AWS SDK 返回的错误。
 表示临时失败，稍后重试可能成功。
 
 | 代码  | 含义                                          |
-| ----- | --------------------------------------------- |
+| ---- | ------------------------------------------------------ |
 | 421   | 服务不可用，关闭传输通道                      |
 | 450   | 请求的邮件操作未完成：邮箱不可用            |
 | 451   | 请求操作中止：本地处理错误                    |
@@ -537,7 +617,7 @@ AWS SES 传输发生错误。通常是 AWS SDK 返回的错误。
 表示永久失败，必须做出更改才能成功。
 
 | 代码  | 含义                                                             |
-| ----- | ---------------------------------------------------------------- |
+| ---- | -------------------------------------------------------------------------- |
 | 500   | 语法错误，命令无法识别                                           |
 | 501   | 参数或参数格式语法错误                                           |
 | 502   | 命令未实现                                                     |
@@ -555,10 +635,10 @@ AWS SES 传输发生错误。通常是 AWS SDK 返回的错误。
 
 ## SES 传输错误
 
-使用 Amazon SES 传输时，错误代码为 `ESES`，包含 AWS SDK 返回的底层错误。常见 SES 错误代码：
+使用 Amazon SES 传输时，会原样传递 AWS SDK 的错误对象。通过 `err.name` 查询 AWS 错误标识符。AWS SDK v3 的错误没有自己的 `code` 属性，Nodemailer 会为其标记 `code: 'ESES'` 以便统一识别传输错误。原有的 `code` 会保留。常见 AWS 错误包括：
 
 | 代码                   | 含义                               |
-| ---------------------- | ---------------------------------- |
+| ---------------------- | -------------------------------------------------- |
 | `InvalidParameterValue`| API 请求参数无效                   |
 | `MessageRejected`      | SES 拒绝消息（内容政策违规）      |
 
@@ -567,20 +647,20 @@ AWS SES 传输发生错误。通常是 AWS SDK 返回的错误。
 使用 sendmail 传输时，错误代码为 `ESENDMAIL`，错误由 sendmail 进程退出码生成：
 
 | 退出码  | 错误信息                                           |
-| ------- | -------------------------------------------------- |
+| --------- | ------------------------------------------------------- |
 | 127     | 找不到 sendmail 命令，进程退出码为 127            |
 | 其他    | sendmail 进程以代码 X 退出                         |
 
 其它 sendmail 错误：
 - `Can not send mail. Invalid envelope addresses.` - 地址以 `-` 开头（安全风险）
-- `sendmail was not found` - 无法启动 sendmail 二进制文件
+- `sendmail was not found` 表示启动子进程时未返回进程句柄。如果启动命令抛出错误，例如缺少可执行文件引发 `spawn ... ENOENT`，将原样传递系统错误，不加 `ESENDMAIL` 代码
 
 ## OAuth2 错误
 
 使用 OAuth2 认证时报错，代码为 `EOAUTH2`。常见错误信息：
 
 | 错误信息                                               | 原因                                                          |
-| ------------------------------------------------------ | ------------------------------------------------------------- |
+| -------------------------------------------------- | -------------------------------------------------- |
 | `Can't create new access token for user`               | 无刷新机制可用且令牌已过期                                     |
 | `Can't generate token. Check your auth options`        | JWT 签名失败（服务账号）                                        |
 | `Invalid authentication response`                      | OAuth 服务器返回无效响应                                        |
@@ -609,6 +689,32 @@ try {
   }
 }
 ```
+
+<a id="永久失败与暂时失败"></a>
+
+### 永久失败与暂时失败 {#permanent-and-transient-failures}
+
+无论服务器响应属于哪一类，都可能设置 `EENVELOPE`、`EMESSAGE` 或 `EAUTH`。灰名单在 `RCPT TO` 阶段返回的 `450` 与 `550 No such user` 可具有相同的错误代码。用 `err.permanent` 判断重试同一封邮件是否还有机会成功。按 RFC 5321，`5xx` 表示永久拒绝，`4xx` 表示暂时失败。`503`（命令顺序错误）也按暂时失败处理，因为它表示当前会话状态不正确，在新连接上仍可能接受同一封邮件。
+
+仅在服务器作出响应时才会设置此属性。连接被拒绝、超时或缺少凭据等没有响应的错误不含 `permanent`，应根据 `err.code` 进行判断：
+
+```javascript
+try {
+  await transporter.sendMail(message);
+} catch (err) {
+  if (err.permanent === true) {
+    // the server refused the message, do not retry it unchanged
+  } else if (err.permanent === false) {
+    // the server deferred the message, retry later
+  } else {
+    // no server reply, look at err.code
+  }
+}
+```
+
+`err.rejectedErrors` 和 `info.rejectedErrors` 的各个条目有各自的 `permanent` 值。如果所有收件人都被拒绝，但至少一名收件人仅被暂缓处理，整个错误会标记为暂时失败。
+
+`nodemailer/lib/errors` 中的 `isPermanentResponseCode(code)` 也提供相同的判定规则。
 
 ### 处理特定错误类型
 
@@ -700,3 +806,11 @@ if (info.rejected && info.rejected.length > 0) {
   }
 }
 ```
+
+## 另请参阅
+
+- [SMTP 传输](/smtp/)介绍了多数连接错误涉及的连接、超时和 TLS 选项。
+- [SMTP 信封](/smtp/envelope)说明了 `MAIL FROM` 和 `RCPT TO` 的构造方式，`EENVELOPE` 会报告这些阶段发生的问题。
+- [池化连接](/smtp/pooled)介绍了连接池的限制和饱和时产生的错误。
+- [OAuth2](/smtp/oauth2)介绍了刷新令牌，Gmail 和 Microsoft 365 的 `EAUTH` 通常出现在这一步。
+- [投递状态通知](/message/dsn)介绍了如何请服务器报告投递结果。

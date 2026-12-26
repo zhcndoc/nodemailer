@@ -1,14 +1,17 @@
 ---
 title: SMTP 传输
-sidebar_position: 4
+sidebar_position: 3
 description: Nodemailer 中通过 SMTP 协议发送邮件的主要传输方式。
 ---
 
-SMTP 是 Nodemailer 中发送邮件的主要传输方式。SMTP（简单邮件传输协议）也是电子邮件服务器之间通信的标准协议，因此它具有真正的通用性。几乎所有的电子邮件发送服务提供商都支持基于 SMTP 的发送，即使它们主要推广基于 API 的发送。虽然 API 可能提供更多额外功能，但也会造成供应商锁定。通过 SMTP，您只需更改配置对象或连接 URL 即可切换供应商。
+SMTP 是 Nodemailer 用于投递邮件的主要传输方式。SMTP（简单邮件传输协议）是邮件服务器之间通信的通用标准。几乎所有邮件投递服务商都支持通过 SMTP 发送，即使它们主推 API。API 可提供额外功能，但会增加对特定服务商的依赖。使用 SMTP 时，更新配置对象或连接 URL 即可切换服务商。
 
 ## 创建传输对象
 
 要通过 SMTP 发送邮件，请调用 `nodemailer.createTransport()` 创建一个传输对象：
+
+<Tabs groupId="module-system">
+<TabItem value="cjs" label="CommonJS">
 
 ```javascript
 const nodemailer = require("nodemailer");
@@ -16,36 +19,61 @@ const nodemailer = require("nodemailer");
 const transporter = nodemailer.createTransport(options[, defaults]);
 ```
 
+</TabItem>
+<TabItem value="esm" label="ESM">
+
+```javascript
+import nodemailer from "nodemailer";
+
+const transporter = nodemailer.createTransport(options[, defaults]);
+```
+
+</TabItem>
+</Tabs>
+
 - **`options`** - 定义 SMTP 连接设置的对象（详见下文各节）。
 - **`defaults`** - 可选对象，其属性会合并到您发送的每条 [消息](/message/) 中。适用于设置统一的 **from** 地址或其他重复使用的值。
 
-您也可以传入连接 URL，使用 **smtp:** 协议表示普通连接，使用 **smtps:** 协议表示从连接开始即使用 TLS（通常是端口 465）。
+也可以传入连接 URL。普通连接使用 **smtp:**，从一开始便使用 TLS 的连接（通常为 465 端口）用 **smtps:**。URL 也可作为配置对象中的 `url` 属性，此时其余选项会与从 URL 解析出的值合并。
 
 ```javascript
-const poolConfig = "smtps://username:password@smtp.example.com/?pool=true";
-const transporter = nodemailer.createTransport(poolConfig);
+// Pooled connection via TLS
+const transporter = nodemailer.createTransport(
+  "smtps://username:password@smtp.example.com/?pool=true"
+);
 ```
+
+URL 查询参数可设置任何顶层传输选项，也可设置 `tls.*` 子选项，例如 `tls.servername=smtp.example.com`。其他嵌套选项会被忽略：
+
+| 参数 | 示例 | 说明 |
+| ---------------- | ----------------------- | ------------------------------------------ |
+| `pool` | `pool=true` | 启用连接池 |
+| `maxConnections` | `maxConnections=5` | 连接池的最大并发连接数 |
+| `maxMessages` | `maxMessages=100` | 每条连接重连前最多发送的邮件数 |
+| `service` | `service=gmail` | 使用常用服务的预设 |
 
 ### 通用选项
 
 | 名称           | 类型        | 默认值                              | 说明                                                                                                                                                                      |
-| -------------- | ----------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ------------ | --------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `host`         | `string`    | `"localhost"`                     | SMTP 服务器的主机名或 IP 地址。                                                                                                                                             |
 | `port`         | `number`    | `587`（`secure: true` 时为 `465`） | 连接的端口号。                                                                                                                                                              |
-| `secure`       | `boolean`   | `false`                          | 如果为 `true`，连接建立时立刻使用 TLS。连接端口为 465 时应设为 `true`。端口为 587 或 25 时，留为 `false` 并通过 STARTTLS 升级连接。                                             |
+| `secure` | `boolean` | `false`（465 端口自动设为 `true`） | 设为 `true` 时，连接一建立便使用 TLS。连接 465 端口时应设为 `true`。如果没有显式设置 `secure`，且 `port` 为 465，则自动采用 `true`。连接 587 或 25 端口时保留 `false`，由 STARTTLS 升级连接。 |
 | `service`      | `string`    | --                              | 快速配置知名邮件服务，如 `"gmail"` 或 `"outlook"`。设置时，会用预定义的值覆盖 `host`、`port` 和 `secure`。详见 [知名服务列表](/smtp/well-known-services)。                   |
 | `auth`         | `object`    | --                              | 身份认证凭据（见下面[认证](#authentication)部分）。                                                                                                                      |
-| `authMethod`   | `string`    | `"PLAIN"`                       | 优选的 SASL 认证方法。常用值包括 `"PLAIN"`、`"LOGIN"` 和 `"CRAM-MD5"`。                                                                                                   |
+| `authMethod` | `string` | 服务端列出的首个方法 | 首选 SASL 认证方法，常见值包括 `"PLAIN"`、`"LOGIN"` 和 `"CRAM-MD5"`。未设置时，使用服务器声明的第一个方法，必要时回退到 `"PLAIN"`。 |
+| `customAuth` | `object` | — | 自定义 SASL 机制名称与处理函数的映射，参见[自定义认证](/smtp/customauth)。 |
+| `url` | `string` | — | 连接 URL，语法与 `createTransport()` 的字符串参数相同。其他选项会与从 URL 解析出的值合并。 |
 
 :::info
-当您指定主机名时，Nodemailer 会先通过 DNS 解析该主机名后再进行连接。如果您直接使用 IP 地址（或只存在于 **/etc/hosts** 文件中而非 DNS 中的主机名），应同时设置 `tls.servername` 为实际主机名。这样即使跳过 DNS 查询，TLS 证书验证也能正常工作。
+指定主机名时，Nodemailer 会在连接前进行 DNS 解析，必要时回退到系统解析器，系统也会查询 **/etc/hosts**。如果 `host` 使用 IP 地址，请同时将 `tls.servername` 设为服务器主机名，以便正确验证 TLS 证书。
 :::
 
 ### TLS 选项
 
 | 名称               | 类型      | 默认值 | 说明                                                                                                             |
-| ------------------ | --------- | ------ | ---------------------------------------------------------------------------------------------------------------- |
-| `secure`           | `boolean` | `false` | 详见上文 **通用选项**。                                                                                              |
+| ---------------- | --------- | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `secure` | `boolean` | `false`（465 端口自动设为 `true`） | 见上文的**常规选项**。 |
 | `tls`              | `object`  | --     | 直接传入给 [Node.js 的 `TLSSocket`](https://nodejs.org/api/tls.html#class-tlstlssocket) 的额外选项。例如：`{ rejectUnauthorized: false }`，用于接受自签名证书。 |
 | `tls.servername`   | `string`  | --     | 用于 TLS 证书验证的主机名。当 `host` 设置为 IP 地址时必需。也可以作为顶级选项 `servername` 设置（不在 `tls` 对象内）。                     |
 | `ignoreTLS`        | `boolean` | `false` | 如果为 `true`，即使服务器支持 STARTTLS，Nodemailer 也不会使用，连接保持未加密状态。                                                  |
@@ -55,33 +83,36 @@ const transporter = nodemailer.createTransport(poolConfig);
 设置 **`secure: false`** 并不意味着邮件以明文发送。大多数现代 SMTP 服务器支持 [STARTTLS](https://datatracker.ietf.org/doc/html/rfc3207)，即连接建立后升级为加密连接。Nodemailer 会自动使用 STARTTLS，除非你明确设置了 `ignoreTLS: true` 禁用它。
 :::
 
-### 连接选项
+<a id="连接选项"></a>
+
+### 连接选项 {#connection-options}
 
 | 名称                      | 默认值              | 说明                                                                                                  |
-| ------------------------- | ------------------- | --------------------------------------------------------------------------------------------------- |
-| `name`                    | 本地主机名          | 发送给服务器的 `EHLO`（或 `HELO`）问候中的主机名，用于服务器识别客户端。默认为您机器的主机名。        |
+| ------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name` | 本地主机名 | 在 `EHLO`（或 `HELO`）问候消息中发送的主机名，供服务器识别客户端。若本机主机名是完全限定域名，则默认使用它，否则使用 `[127.0.0.1]`。 |
 | `localAddress`            | --                  | 建立连接时绑定的本地网络接口，适用于具有多个网络接口的机器。                                          |
-| `connectionTimeout`       | 120000 毫秒         | 建立 TCP 连接的最长等待时间（毫秒），超时则放弃。                                                    |
-| `greetingTimeout`         | 30000 毫秒          | 连接建立后，等待服务器初始问候消息的最长时间（毫秒）。                                               |
+| `connectionTimeout` | 120000 毫秒 | 建立连接的总时限，单位为毫秒。涵盖 DNS 查询、代理握手、TCP 连接、TLS、服务器问候和 STARTTLS 升级。 |
+| `greetingTimeout` | 30000 毫秒 | 等待服务器问候和 STARTTLS 握手的时限，单位为毫秒，以 `connectionTimeout` 的剩余时限为上限。 |
 | `socketTimeout`           | 600000 毫秒         | 连接允许空闲的最长时间（毫秒），超时 Nodemailer 会关闭连接，默认 10 分钟。                           |
-| `dnsTimeout`              | 30000 毫秒          | DNS 查询的最大等待时间（毫秒）。                                                                     |
+| `dnsTimeout` | 30000 毫秒 | DNS 查询的总时限，单位为毫秒。IPv4 和 IPv6 查询并行执行。 |
+| `dnsTtl` | 300000 毫秒 | DNS 查询结果缓存 5 分钟。SMTP 传输目前无法配置此缓存时长。 |
 | `lmtp`                    | `false`             | 如果为 `true`，使用 LMTP（本地邮件传输协议）代替 SMTP，通常用于本地邮件递送。                          |
-| `opportunisticTLS`        | `false`             | 如果为 `true`，当 STARTTLS 升级失败时，Nodemailer 会继续使用未加密连接，而不是中止连接。              |
+| `opportunisticTLS` | `false` | 此选项会在 STARTTLS 升级失败时降级为未加密连接。如需强制使用 TLS，请保留默认值。 |
 | `forceAuth`               | `false`             | 如果为 `true`，即使服务器未声明支持 AUTH，仍然尝试认证。部分配置错误的服务器需要此项。                 |
-| `allowInternalNetworkInterfaces` | `false`       | 如果为 `true`，允许 DNS 解析时连接内部/私有网络接口。默认情况下 Nodemailer 解析主机名时跳过私有 IP 地址。 |
+| `allowInternalNetworkInterfaces` | `false` | 为 `true` 时，Nodemailer 判断本机是否支持 IPv4 或 IPv6 查询，也会考虑内部回环网络接口。默认仅在本机存在该地址族的至少一个非内部接口时解析该地址族。此设置与离线或仅使用回环的环境有关。 |
 
 ### 调试选项
 
 | 名称             | 类型                | 说明                                                                                                                          |
-| ---------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| ---------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `logger`         | `object` / `boolean` | 设置为 `true` 启用控制台日志，或传入兼容 [Bunyan](https://github.com/trentm/node-bunyan) 的日志实例以自定义日志。设置为 `false` 或不设置禁用日志。 |
-| `debug`          | `boolean`           | 如果为 `true`，记录 SMTP 协议原始通信（命令和响应）。为 `false` 时只记录高级事务事件。                                           |
-| `transactionLog` | `boolean`           | 如果为 `true`，在事务层面记录 SMTP 命令和响应。类似 `debug`，但可以独立使用，生成更轻量的日志而不输出完整协议跟踪。                  |
+| `debug` | `boolean` | 为 `true` 时，将记录原始 SMTP 命令、响应**及传输的邮件内容**。为 `false` 时，只记录高层事务事件。 |
+| `transactionLog` | `boolean` | 为 `true` 时，与 `debug` 类似，会记录 SMTP 命令和响应，但省略邮件内容。开销更低，适合生产环境。 |
 | `component`      | `string`            | 用于日志输出的组件名（例如 `'smtp-transport'`、`'smtp-pool'`），可以在多传输实例时区分日志来源。                               |
 
 **自定义日志器**
 
-如果想使用诸如 [Pino](https://github.com/pinojs/pino) 等日志库，或其它自定义日志器，可以将其封装为兼容 Nodemailer 的日志对象。该日志器应实现如下日志等级方法：`trace`、`debug`、`info`、`warn`、`error`、`fatal`。
+如需使用 [Pino](https://github.com/pinojs/pino) 等日志库或其他自定义记录器，可将其包装为与 Nodemailer 兼容的日志对象。日志记录器应实现各级方法 `trace`、`debug`、`info`、`warn`、`error` 和 `fatal`。如果少了某一级方法，Nodemailer 会回退到其他可用方法。
 
 ```js
 const smtpLogger = {};
@@ -113,16 +144,17 @@ nodemailer.createTransport({
 这些选项限制 Nodemailer 处理附件和内容来源的方式：
 
 | 名称                 | 类型      | 说明                                                                                      |
-| -------------------- | --------- | ----------------------------------------------------------------------------------------- |
+| ------------------- | --------- | ------------------------------------------------------------------------------------------------------------- |
 | `disableFileAccess`  | `boolean` | 如果为 `true`，阻止 Nodemailer 从文件系统读取附件内容（例如路径 `/path/to/file.pdf`）。         |
 | `disableUrlAccess`   | `boolean` | 如果为 `true`，阻止 Nodemailer 从 URL（如 `https://example.com/file.pdf`）获取附件内容。       |
+| `maxRecipients` | `number` | 应用于此传输器发送的每封邮件的最大信封收件人数。默认值为 `100000`，设为 `0` 可取消上限。参见 [maxRecipients](/message/#security-options)。 |
 
 ### 连接池选项
 
 连接池允许同时保持多个 SMTP 连接，用于更快地发送多个邮件。完整的连接池选项请见 [连接池 SMTP](/smtp/pooled)。最重要的选项是：
 
 | 名称   | 类型      | 说明                                          |
-| ------ | --------- | --------------------------------------------- |
+| ------ | --------- | ------------------------------------------------------------------------------------------------ |
 | `pool` | `boolean` | 如果为 `true`，启用连接池，多个邮件共享连接。 |
 
 ### 代理选项
@@ -199,7 +231,7 @@ const transporter = nodemailer.createTransport({
 
 ### 登录认证
 
-最常用的身份认证方式是用户名和密码。Nodemailer 会根据服务器支持自动选择最佳机制（PLAIN、LOGIN 或 CRAM-MD5）。
+最常见的认证方式使用用户名和密码。Nodemailer 自动选择服务器支持的认证机制，优先顺序为 PLAIN、LOGIN、CRAM-MD5。可通过 `authMethod` 指定方法。
 
 ```javascript
 auth: {
@@ -248,3 +280,11 @@ transporter.verify((error, success) => {
 ```
 
 `verify()` 方法会测试 DNS 解析、TCP 连接、TLS 升级（如适用）和认证流程。但它**不**会验证服务器是否允许特定发件人地址发送邮件——这只能在实际发送邮件时根据服务器策略确定。
+
+## 另请参阅
+
+- [邮件配置](/message/)介绍了传给 `sendMail()` 的邮件对象。
+- [常用服务](/smtp/well-known-services)介绍了如何按服务商名称省去主机和端口配置。
+- [池化连接](/smtp/pooled)介绍了如何复用连接以支持大批量发送。
+- [OAuth2](/smtp/oauth2)介绍了如何通过令牌替代密码进行认证。
+- [错误参考](/errors)解释了各连接和认证错误。

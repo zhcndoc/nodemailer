@@ -1,6 +1,6 @@
 ---
 title: 嵌入式图片
-sidebar_position: 15
+sidebar_position: 3
 description: 使用 Content-ID (cid:) URL 方案直接将图片嵌入 HTML 正文中。
 ---
 
@@ -18,6 +18,10 @@ description: 使用 Content-ID (cid:) URL 方案直接将图片嵌入 HTML 正�
 
 :::note 选择唯一的 cid
 **cid** 值必须在邮件中唯一。推荐的格式是使用你控制的域名的类似邮箱的格式，例如 `logo@example.com` 或 `header-image@mycompany.com`。这种格式有助于确保唯一性，并遵循电子邮件标准。
+:::
+
+:::note 需要 HTML 正文
+只有邮件含 `html` 正文时，通过 `cid` 内嵌才会生效。带 cid 的附件会与 HTML 部分一起放入 `multipart/related` 容器。没有 HTML 正文时，带 `cid` 的附件会作为普通附件投递。
 :::
 
 #### 基本示例
@@ -44,6 +48,9 @@ const message = {
 
 你也可以不指定文件路径，而是直接提供包含图片数据的 Buffer。当图片是动态生成或已加载到内存中时，这很有用。
 
+<Tabs groupId="module-system">
+<TabItem value="cjs" label="CommonJS">
+
 ```javascript
 const fs = require("fs");
 
@@ -61,6 +68,30 @@ const message = {
   ],
 };
 ```
+
+</TabItem>
+<TabItem value="esm" label="ESM">
+
+```javascript
+import fs from "fs";
+
+const message = {
+  from: "Alice <alice@example.com>",
+  to: "Bob <bob@example.com>",
+  subject: "Screenshot attached",
+  html: '<img src="cid:screenshot@example.com" alt="Screenshot"/>',
+  attachments: [
+    {
+      filename: "screenshot.png",
+      content: fs.readFileSync("/tmp/screenshot.png"), // Buffer containing the image data
+      cid: "screenshot@example.com",
+    },
+  ],
+};
+```
+
+</TabItem>
+</Tabs>
 
 #### 嵌入多张图片
 
@@ -83,3 +114,11 @@ const message = {
   ],
 };
 ```
+
+## 另请参阅
+
+- [附件](/message/attachments)提供完整版参考，包括各种内容来源。
+- [邮件配置](/message/)介绍了 `cid:` 所引用的 `html` 正文。
+- [替代内容](/message/alternatives)说明了 related 容器和 alternative 容器的嵌套方式。
+- [邮件演示场](/message/playground)可查看生成的 MIME 树。
+- [Mailcomposer](/extras/mailcomposer) 可构建邮件，无需发送。
