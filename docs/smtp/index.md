@@ -43,14 +43,39 @@ const transporter = nodemailer.createTransport(
 );
 ```
 
-URL 查询参数可设置任何顶层传输选项，也可设置 `tls.*` 子选项，例如 `tls.servername=smtp.example.com`。其他嵌套选项会被忽略：
+其他设置可通过 URL 查询参数传入。从 v11.3.1 开始，仅使用以下参数：
 
-| 参数 | 示例 | 说明 |
-| ---------------- | ----------------------- | ------------------------------------------ |
-| `pool` | `pool=true` | 启用连接池 |
-| `maxConnections` | `maxConnections=5` | 连接池的最大并发连接数 |
-| `maxMessages` | `maxMessages=100` | 每条连接重连前最多发送的邮件数 |
-| `service` | `service=gmail` | 使用常用服务的预设 |
+| 类别 | 参数 |
+| ---- | ---- |
+| 连接 | `service`、`name`、`localAddress`、`proxy`、`lmtp`、`connectionTimeout`、`greetingTimeout`、`socketTimeout`、`socketCloseTimeout`、`dnsTimeout`、`allowInternalNetworkInterfaces` |
+| TLS 和身份认证 | `servername`、`ignoreTLS`、`requireTLS`、`opportunisticTLS`、`authMethod`、`forceAuth` |
+| `tls.*` | `tls.rejectUnauthorized`、`tls.servername`、`tls.minVersion`、`tls.maxVersion`、`tls.ciphers`、`tls.ca`、`tls.cert`、`tls.key`、`tls.passphrase` 及其他接受简单值的 TLS 设置 |
+| 连接池 | `pool`、`maxConnections`、`maxMessages`、`maxRequeues`、`rateLimit`、`rateDelta`、`idleTimeout` |
+| 日志 | `logger`、`debug`、`transactionLog`、`component` |
+| 邮件 | `disableFileAccess`、`disableUrlAccess`、`maxRecipients`、`attachDataUrls` |
+
+其他选项必须在配置对象中设置，例如 `sendmail`、`streamTransport` 或 `dkim`。URL 无法选择其他传输方式。
+
+参数要求数字时，如果提供的值不是数字，则会忽略该参数。
+
+请用 `encodeURIComponent()` 转义用户名和密码中的特殊字符。密码中未转义的 `/`、`?` 或 `#` 会导致主机部分提前结束，使 Nodemailer 连接到另一个服务器：
+
+```javascript
+const url = `smtp://${encodeURIComponent(user)}:${encodeURIComponent(pass)}@smtp.example.com:587`;
+```
+
+从 v11.4.0 开始：
+
+- 使用 465 端口的 `smtp://` 从连接开始就使用 TLS。如果服务器在该端口上要求明文连接，请添加 `?secure=false`。
+- 如果 URL 只包含用户名，则使用配置对象中 `auth` 提供的密码。
+
+将 `url` 属性与其他选项一起使用时，如果两者设定了同一选项，URL 中的设置优先，但不能削弱保护。如果配置对象启用了 `secure`、`requireTLS`、`disableFileAccess` 或 `disableUrlAccess`，或限制了 `maxRecipients`，URL 无法撤销这些设置。除了 `tls.servername`，`tls` 中的所有设置也遵循此规则。
+
+### 选项值与警告 {#values-and-warnings}
+
+从 v11.4.0 开始，无论布尔选项来自 URL 还是配置对象，其中的文本都会被解析为布尔值。因此可以直接传入环境变量的值。`"true"`、`"yes"`、`"on"` 和 `"1"` 表示 `true`，`"false"`、`"no"`、`"off"` 和 `"0"` 表示 `false`。此前，任何文本都视为 `true`。空文本表示未设置该选项。
+
+如果有无法使用的设置，例如未知的 `service`、不含主机的 URL 或拼写有误的 URL 参数，Nodemailer 会向配置的 `logger` 发出警告。如果未配置日志记录器，则每个进程会通过 `process.emitWarning()` 打印一次，名称为 `NodemailerWarning`。警告不包含密码。
 
 ### 通用选项
 
